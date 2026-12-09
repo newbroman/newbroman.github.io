@@ -1,0 +1,48 @@
+# Hollingham Apps: the links shown at newbroman.github.io/links/
+#
+# How to edit: change this file and save (commit). The page updates in a minute or two.
+#   A line starting with ==   begins a new group, and the text after it is the group heading.
+#   A link is one line:       Title | address | short description (the description is optional)
+#   A line starting with #    is a note and is not shown.
+#   Put the links you most want people to see at the top.
+
+== Start here
+Hollingham Apps on YouTube | https://www.youtube.com/@hollinghamapps | Short videos showing how each app works
+All apps, with full descriptions | https://newbroman.github.io/ | The complete shelf, including research tools
+
+== Tools
+Whichway | https://newbroman.github.io/route-planner/ | Plan a drive, compare different routes side by side, and save your journeys
+Routine Reminder | https://newbroman.github.io/routine-reminder/ | Reminders for medicines and daily routines on Android, with a diary and readings
+Source Check | https://newbroman.github.io/Source_Check/ | Share a link and see where it really comes from
+Dune | https://github.com/newbroman/Dune/releases/latest | A minimal, text-only home screen for Android
+
+== Music and sound
+Tunecatcher | https://newbroman.github.io/Tunecatcher/ | Hum a tune and get it back as sheet music you can play, fix and save
+Jukebox of Names | https://newbroman.github.io/Jukebox_of_Names/ | Type a name and find the songs written about it
+
+== Learn Polish
+Polski: Numbers, Dates & Time | https://newbroman.github.io/Polska/polski.html | The number, date and clock trainers together in one app
+Rozmowa | https://newbroman.github.io/rozmowa/ | Spoken conversation practice through everyday scenarios
+Polish Phrase Master | https://newbroman.github.io/Polish_survival_phrases/ | Survival Polish through flashcards, quizzes and typing practice
+Wierszyki | https://newbroman.github.io/Wiersyzki/ | Polish nursery rhymes, proverbs, idioms and jokes, read aloud and explained
+Tongues | https://newbroman.github.io/cloze/ | Learn words in real sentences, in Polish, Welsh, German and Norwegian
+Śpiewnik | https://spiewnik-seven.vercel.app/ | Learn any language through song
+Polski Trener Liczb | https://newbroman.github.io/Polish-number-trainer/ | Hear and say Polish numbers until they come automatically
+Say the Date in Polish | https://newbroman.github.io/too-obvious/ | A calendar trainer for reading dates aloud
+Say the Time in Polish | https://newbroman.github.io/Polish-clock/ | Clock-face practice for telling the time
+Polish Food Master | https://newbroman.github.io/Polish-unit-app-v1/ | Shopping quantities: which form each unit takes after a number
+Polish Numbers Hands-free | https://newbroman.github.io/PolishNumbershandsfree/ | Number phrases both ways, with a hands-free mode
+Polish Alphabet | https://newbroman.github.io/Alphabet-/ | Hear a Polish letter or sound and pick the matching tile
+
+== Other languages
+Welsh Number Trainer | https://newbroman.github.io/Hyfforddwr/ | Welsh numbers with the soft-mutation rules and spoken answers
+Viet Master Pro | https://newbroman.github.io/Vietnamese_alphabet-/ | Vietnamese letters and tones: hear a sound and pick the matching tile
+Conversa | https://newbroman.github.io/conversa/ | Spoken Brazilian Portuguese practice through everyday scenarios
+Say the Time in German | https://newbroman.github.io/German-clock2/ | Clock-face practice for telling the time in German
+
+== Games
+Nine Men's Morris | https://newbroman.github.io/Morris/ | The old board game of mills and captures, for two players on one screen
+Hnefatafl | https://newbroman.github.io/hnefatafl.html | Viking chess, Tablut version on a 9×9 board
+
+== Contact
+Email Hollingham Apps | mailto:hollingham.apps@gmail.com | Questions, problems or ideas

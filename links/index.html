@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollingham Apps: all the links</title>
+<meta name="description" content="Links to every Hollingham Apps app: Whichway, Routine Reminder, Tunecatcher, the Polish and other language trainers, tools and games.">
+<style>
+:root { --bg:#16233a; --card:#1e2f4d; --line:#2e4368; --ink:#fff; --muted:#c9d6ee; --blue:#3b82f6; --orange:#f97316; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.45 system-ui,"Segoe UI",Roboto,sans-serif; }
+main { max-width:40rem; margin:0 auto; padding:2rem 1rem 4rem; }
+header { text-align:center; margin-bottom:1.5rem; }
+header svg { width:96px; height:96px; border-radius:22px; box-shadow:0 10px 30px rgba(0,0,0,.4); }
+h1 { font-size:1.9rem; margin:.9rem 0 .2rem; letter-spacing:-.5px; }
+header p { margin:0; color:var(--muted); }
+h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.12em; color:var(--orange); margin:2rem 0 .6rem; }
+a.link { display:block; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:.8rem 1rem; margin:.5rem 0; color:var(--ink); text-decoration:none; }
+a.link:hover, a.link:focus-visible { border-color:var(--blue); outline:none; }
+a.link b { display:block; font-size:1.05rem; }
+a.link span { display:block; color:var(--muted); font-size:.93rem; margin-top:.15rem; }
+#msg { color:var(--muted); text-align:center; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<svg viewBox="0 0 800 800" role="img" aria-label="Hollingham Apps"><rect width="800" height="800" fill="#101a2c"/><g fill="none" stroke-linecap="round"><path d="M285 250 V550" stroke="#fff" stroke-width="74"/><path d="M515 250 V550" stroke="#fff" stroke-width="74"/><path d="M285 400 C340 340 460 460 515 400" stroke="#3b82f6" stroke-width="50"/></g><circle cx="610" cy="548" r="40" fill="#f97316"/></svg>
+<h1>Hollingham Apps</h1>
+<p>Small, useful apps, made in Wales</p>
+</header>
+<div id="list"><p id="msg">Loading the links…</p></div>
+<noscript><p>This page needs JavaScript to show the links. They are also listed at <a href="https://newbroman.github.io/" style="color:#8fb0ff">newbroman.github.io</a>.</p></noscript>
+</main>
+<script>
+// The links live in links.txt beside this page. Edit that file, not this one.
+fetch('links.txt', {cache:'no-cache'}).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(text => {
+  const list = document.getElementById('list'); list.textContent = '';
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    if (line.startsWith('==')) { const h = document.createElement('h2'); h.textContent = line.slice(2).trim(); list.appendChild(h); continue; }
+    const parts = line.split('|').map(s => s.trim());
+    if (parts.length < 2 || !/^(https?:|mailto:)/i.test(parts[1])) continue;
+    const a = document.createElement('a'); a.className = 'link'; a.href = parts[1];
+    if (!parts[1].startsWith('mailto:')) a.rel = 'noopener';
+    const b = document.createElement('b'); b.textContent = parts[0]; a.appendChild(b);
+    if (parts[2]) { const s = document.createElement('span'); s.textContent = parts.slice(2).join(' | '); a.appendChild(s); }
+    list.appendChild(a);
+  }
+  if (!list.children.length) list.innerHTML = '<p id="msg">No links yet.</p>';
+}).catch(() => { document.getElementById('msg').innerHTML = 'The links could not be loaded. Try <a href="https://newbroman.github.io/" style="color:#8fb0ff">newbroman.github.io</a>.'; });
+</script>
+</body>
+</html>
