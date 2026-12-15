@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Forest Field Toolkit</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;800&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --green:      #4ade80;
+  --green-mid:  #22c55e;
+  --green-dark: #15803d;
+  --green-deep: #14532d;
+  --amber:      #fbbf24;
+  --red:        #f87171;
+  --bg:         #080d08;
+  --surface:    #0f180f;
+  --surface2:   #172017;
+  --surface3:   #1e2e1e;
+  --border:     #1e3a1e;
+  --border2:    #2a4a2a;
+  --text:       #d4e8d4;
+  --muted:      #557055;
+  --mono: 'Share Tech Mono', monospace;
+  --sans: 'Barlow Condensed', sans-serif;
+}
+
+html, body { height: 100%; width: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+
+#app { display: flex; flex-direction: column; height: 100%; max-height: 100dvh; }
+
+/* Tab bar */
+.tab-bar {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  flex-shrink: 0; padding-top: env(safe-area-inset-top);
+}
+.tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 10px 4px 8px; cursor: pointer; border-bottom: 2px solid transparent;
+  transition: all 0.15s; -webkit-tap-highlight-color: transparent; gap: 3px;
+}
+.tab.active { border-bottom-color: var(--green); }
+.tab-icon { font-size: 18px; line-height: 1; }
+.tab-label { font-family: var(--sans); font-size: 9px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.tab.active .tab-label { color: var(--green); }
+
+/* Panels */
+.panels { flex: 1; overflow: hidden; position: relative; }
+.panel { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: none; }
+.panel.active { display: block; }
+
+/* Shared */
+.panel-header {
+  position: sticky; top: 0; z-index: 20;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 14px 16px 12px; display: flex; align-items: flex-start; gap: 10px;
+}
+.panel-icon { width: 36px; height: 36px; flex-shrink: 0; background: var(--green-deep); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; border: 1px solid var(--border2); }
+.panel-title { font-size: 17px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--green); line-height: 1.1; }
+.panel-sub { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.08em; margin-top: 2px; }
+.panel-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.card-title { font-size: 10px; font-family: var(--mono); color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 10px; }
+
+.info-box { background: var(--surface2); border-left: 3px solid var(--green-dark); border-radius: 0 6px 6px 0; padding: 10px 12px; font-size: 11px; line-height: 1.6; color: #7a9a7a; font-family: var(--mono); }
+.info-box strong { color: var(--green); }
+
+.btn { border: none; border-radius: 10px; padding: 15px; font-family: var(--sans); font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; width: 100%; text-align: center; transition: all 0.12s; -webkit-tap-highlight-color: transparent; }
+.btn:active { transform: scale(0.97); }
+.btn-primary  { background: var(--green-dark); color: #fff; border: 1px solid var(--green-mid); }
+.btn-primary:active  { background: var(--green-mid); }
+.btn-secondary { background: var(--surface3); color: var(--text); border: 1px solid var(--border2); }
+.btn-danger    { background: var(--surface2); color: var(--red); border: 1px solid rgba(248,113,113,0.3); }
+.btn-amber     { background: var(--amber); color: #000; border: 2px solid transparent; font-weight: 800; }
+.btn-amber:active { filter: brightness(1.1); }
+.btn-amber.is-locked { background: var(--surface3); color: var(--text); border: 1px solid var(--border2); }
+
+.btn-grid   { display: grid; gap: 8px; }
+.btn-grid-2 { grid-template-columns: 1fr 1fr; }
+.btn-grid-4 { grid-template-columns: repeat(4,1fr); }
+
+.opt-btn { background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px; padding: 12px 6px; color: var(--text); font-family: var(--sans); font-size: 14px; font-weight: 600; cursor: pointer; text-align: center; transition: all 0.12s; -webkit-tap-highlight-color: transparent; }
+.opt-btn small { display: block; font-size: 9px; font-family: var(--mono); color: var(--muted); margin-top: 2px; }
+.opt-btn.active { background: var(--green-deep); border-color: var(--green); color: #fff; }
+.opt-btn.active small { color: #a7f3d0; }
+
+.chip-row   { display: grid; gap: 8px; }
+.chip-row-2 { grid-template-columns: repeat(2,1fr); }
+.chip-row-3 { grid-template-columns: repeat(3,1fr); }
+.chip { background: var(--surface2); border: 1px solid rgba(74,222,128,0.15); border-radius: 8px; padding: 10px 4px; text-align: center; }
+.chip-val    { font-family: var(--mono); font-size: 22px; color: var(--green); display: block; }
+.chip-val.lg { font-size: 30px; }
+.chip-lbl    { font-size: 9px; font-family: var(--mono); color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; display: block; margin-top: 3px; }
+
+.toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--green-dark); color: #fff; padding: 9px 18px; border-radius: 8px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; z-index: 999; opacity: 0; transition: opacity 0.2s; pointer-events: none; white-space: nowrap; }
+.toast.show { opacity: 1; }
+
+/* ── PANEL 1: BASAL AREA ── */
+#cam-view { position: relative; background: var(--surface2); border-radius: 10px; overflow: hidden; aspect-ratio: 9/14; max-height: 42vh; border: 1px solid var(--border); }
+#ba-video { width: 100%; height: 100%; object-fit: cover; display: block; position: relative; z-index: 1; }
+#ba-reticle { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+#ba-reticle svg { width: 100%; height: 100%; }
+
+/* Overlay: visible by default, hidden immediately once stream granted */
+#ba-no-cam { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--surface2); gap: 8px; padding: 20px; text-align: center; }
+#ba-no-cam .cam-icon { font-size: 36px; }
+#ba-no-cam p { font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.6; }
+
+.hud-overlay { position: absolute; bottom: 0; left: 0; right: 0; z-index: 2; background: linear-gradient(to top, rgba(0,0,0,0.82) 0%, transparent 100%); padding: 12px; display: flex; justify-content: space-around; align-items: flex-end; }
+.hud-chip { text-align: center; }
+.hud-val { font-family: var(--mono); font-size: 24px; color: var(--green); line-height: 1; }
+.hud-lbl { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+
+.tally-controls { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 8px; align-items: center; }
+.tally-ctrl { background: var(--surface2); border: 1px solid var(--border2); border-radius: 10px; padding: 14px 6px; color: var(--text); font-family: var(--sans); font-size: 13px; font-weight: 600; cursor: pointer; text-align: center; transition: all 0.12s; -webkit-tap-highlight-color: transparent; }
+.tally-ctrl:active { transform: scale(0.94); }
+.tally-ctrl.minus { border-color: rgba(248,113,113,0.35); color: var(--red); }
+.tally-ctrl.plus  { border-color: rgba(74,222,128,0.35);  color: var(--green); }
+.tally-main { background: var(--green-dark); border: 2px solid var(--green-mid); border-radius: 12px; padding: 17px; color: #fff; font-family: var(--sans); font-size: 15px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; text-align: center; transition: all 0.12s; -webkit-tap-highlight-color: transparent; }
+.tally-main:active { transform: scale(0.96); background: var(--green-mid); }
+
+.interp-wrap { margin-top: 8px; }
+.interp-bar-bg { height: 6px; background: var(--surface3); border-radius: 3px; overflow: hidden; margin: 6px 0; }
+.interp-bar-fill { height: 100%; border-radius: 3px; background: linear-gradient(to right, var(--green-dark), var(--green)); transition: width 0.5s ease; }
+.interp-ends { display: flex; justify-content: space-between; font-size: 9px; font-family: var(--mono); color: var(--muted); }
+.interp-text { font-size: 11px; font-family: var(--mono); color: #8aaa8a; line-height: 1.5; margin-top: 6px; }
+
+/* ── PANEL 2: CANOPY ── */
+#canopy-preview-wrap { border-radius: 10px; overflow: hidden; background: var(--surface3); display: none; border: 1px solid var(--border); }
+#canopy-canvas { width: 100%; height: auto; display: block; }
+.canopy-big { background: var(--surface); border: 1px solid var(--green-dark); border-radius: 10px; padding: 16px; text-align: center; }
+.canopy-big-val { font-family: var(--mono); font-size: 54px; color: var(--green); line-height: 1; }
+.canopy-big-lbl { font-size: 11px; font-family: var(--mono); color: var(--muted); letter-spacing: 0.1em; margin-top: 4px; }
+.canopy-table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; font-family: var(--mono); }
+th, td { border: 1px solid var(--border); padding: 7px 10px; text-align: center; }
+th { background: var(--surface2); color: var(--muted); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
+td { color: var(--text); }
+
+/* ── PANEL 3: HEIGHT ── */
+.clinometer { background: #000; border-radius: 10px; border: 1px solid var(--border2); padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.clino-arc-wrap { width: 220px; height: 120px; }
+.clino-arc-wrap svg { width: 100%; height: 100%; }
+
+/* FIX: flex container so updating the number span doesn't clobber the ° span */
+.clino-angle-big { font-family: var(--mono); font-size: 52px; color: var(--green); text-align: center; line-height: 1; display: flex; align-items: baseline; justify-content: center; gap: 2px; }
+.clino-angle-big .deg-sym { font-size: 22px; color: var(--muted); }
+.clino-status { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; text-align: center; }
+.clino-status.live   { color: var(--green); }
+.clino-status.locked { color: var(--amber); }
+
+.orient-prompt { background: var(--surface2); border: 1px solid var(--amber); border-radius: 10px; padding: 14px; text-align: center; font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.7; }
+.orient-prompt strong { color: var(--amber); }
+
+.dist-input-wrap { display: flex; gap: 8px; align-items: center; }
+.dist-input { flex: 1; background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px; padding: 13px 12px; color: var(--green); font-family: var(--mono); font-size: 20px; text-align: center; outline: none; -webkit-appearance: none; }
+.dist-input:focus { border-color: var(--green); }
+.dist-unit-toggle { background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px; padding: 13px 14px; color: var(--text); font-family: var(--mono); font-size: 13px; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.eye-row { display: flex; gap: 8px; align-items: center; }
+.eye-label { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+.eye-input { flex: 1; background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px; padding: 10px 12px; color: var(--text); font-family: var(--mono); font-size: 16px; text-align: center; outline: none; }
+.eye-input:focus { border-color: var(--green); }
+
+.height-result-big { background: var(--surface); border: 1px solid var(--green-dark); border-radius: 12px; padding: 20px; text-align: center; }
+.height-val { font-family: var(--mono); font-size: 60px; color: var(--green); line-height: 1; }
+.height-val .unit { font-size: 22px; color: var(--muted); }
+.height-desc { font-size: 11px; font-family: var(--mono); color: var(--muted); margin-top: 6px; letter-spacing: 0.08em; }
+
+.height-log-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; }
+.height-log-item:last-child { border-bottom: none; }
+.height-log-val  { color: var(--green); font-size: 16px; }
+.height-log-meta { color: var(--muted); font-size: 10px; }
+</style>
+<link rel="alternate" hreflang="pl" href="https://newbroman.github.io/forest-toolkit/pl.html">
+<link rel="alternate" hreflang="en" href="https://newbroman.github.io/forest-toolkit/">
+</head>
+<body>
+<div id="app">
+  <div class="site-links" style="flex-shrink:0;display:flex;justify-content:flex-end;gap:14px;padding:4px 12px;font-size:12px;font-family:var(--sans);background:var(--bg);"><a href="pl.html" lang="pl" hreflang="pl" style="color:var(--text);opacity:.7;text-decoration:none;">Po polsku</a><a href="privacy.html" style="color:var(--text);opacity:.7;text-decoration:none;">Privacy</a></div>
+
+  <nav class="tab-bar">
+    <div class="tab active" data-tab="basal"><div class="tab-icon">🌲</div><div class="tab-label">Basal Area</div></div>
+    <div class="tab" data-tab="canopy"><div class="tab-icon">🌿</div><div class="tab-label">Canopy</div></div>
+    <div class="tab" data-tab="height"><div class="tab-icon">📐</div><div class="tab-label">Height</div></div>
+  </nav>
+
+  <div class="panels">
+
+    <!-- ══ PANEL 1 · BASAL AREA ══ -->
+    <div class="panel active" id="panel-basal">
+      <div class="panel-header">
+        <div class="panel-icon">🌲</div>
+        <div><div class="panel-title">Basal Area</div><div class="panel-sub">BITTERLICH ANGLE GAUGE · RELASCOPE METHOD</div></div>
+      </div>
+      <div class="panel-body">
+
+        <div class="card">
+          <div class="card-title">// Basal Area Factor (BAF)</div>
+          <div class="btn-grid btn-grid-4">
+            <button class="opt-btn" data-baf="1">1<small>m²/ha</small></button>
+            <button class="opt-btn active" data-baf="2">2<small>m²/ha</small></button>
+            <button class="opt-btn" data-baf="4">4<small>m²/ha</small></button>
+            <button class="opt-btn" data-baf="8">8<small>m²/ha</small></button>
+          </div>
+        </div>
+
+        <div id="cam-view">
+          <video id="ba-video" autoplay playsinline muted></video>
+          <div id="ba-reticle"><svg id="ba-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
+          <!-- Rangefinder overlay — separate SVG so it can be toggled independently -->
+          <div id="rf-overlay" style="display:none; position:absolute; inset:0; pointer-events:none; z-index:2;">
+            <svg id="rf-svg" viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%"></svg>
+            <!-- DBH label top-right -->
+            <div id="rf-dbh-label" style="position:absolute;top:6px;right:8px;font-family:'Share Tech Mono',monospace;font-size:10px;color:rgba(251,191,36,0.9);letter-spacing:0.06em;text-align:right;line-height:1.4;"></div>
+          </div>
+          <div class="hud-overlay">
+            <div class="hud-chip"><div class="hud-val" id="ba-hud-ba">0</div><div class="hud-lbl">m²/ha</div></div>
+            <div class="hud-chip"><div class="hud-val" id="ba-hud-tally">0</div><div class="hud-lbl">Tally</div></div>
+            <div class="hud-chip"><div class="hud-val" id="ba-hud-cat">—</div><div class="hud-lbl">Canopy</div></div>
+          </div>
+          <!-- starts visible; hidden once video streams -->
+          <div id="ba-no-cam">
+            <div class="cam-icon">📷</div>
+            <p id="ba-no-cam-msg">Tap "Start Camera" below.<br>Allow camera permission when prompted.</p>
+          </div>
+        </div>
+
+        <!-- Rangefinder controls -->
+        <div id="rf-controls" style="display:flex; gap:8px; align-items:center;">
+          <button class="btn btn-secondary" id="rf-toggle" style="flex:1; padding:11px;">
+            🎯 Rangefinder: OFF
+          </button>
+          <div style="display:flex; flex-direction:column; gap:2px; align-items:center; flex-shrink:0;">
+            <span style="font-family:'Share Tech Mono',monospace; font-size:9px; color:var(--muted); letter-spacing:0.08em;">DBH (cm)</span>
+            <input id="rf-dbh" type="number" value="30" min="5" max="120" step="5"
+              inputmode="decimal"
+              style="width:68px; background:var(--surface2); border:1px solid var(--border2);
+                     border-radius:8px; padding:8px 6px; color:var(--amber);
+                     font-family:'Share Tech Mono',monospace; font-size:16px;
+                     text-align:center; outline:none;">
+          </div>
+        </div>
+
+        <div class="tally-controls">
+          <button class="tally-ctrl minus" id="ba-undo">− Undo</button>
+          <button class="tally-main"       id="ba-count">＋ Count Tree</button>
+          <button class="tally-ctrl plus"  id="ba-half">½ Edge</button>
+        </div>
+
+        <button class="btn btn-secondary" id="ba-cam-btn">▶ Start Camera</button>
+
+        <div class="card">
+          <div class="card-title">// Live Results</div>
+          <div class="chip-row chip-row-3">
+            <div class="chip"><span class="chip-val lg" id="ba-res-ba">0</span><span class="chip-lbl">m²/ha</span></div>
+            <div class="chip"><span class="chip-val lg" id="ba-res-tally">0</span><span class="chip-lbl">Tally</span></div>
+            <div class="chip"><span class="chip-val" style="font-size:14px;padding-top:8px" id="ba-res-cat">—</span><span class="chip-lbl">Stocking</span></div>
+          </div>
+          <div class="interp-wrap">
+            <div class="interp-bar-bg"><div class="interp-bar-fill" id="ba-interp-bar" style="width:0%"></div></div>
+            <div class="interp-ends"><span>Open</span><span>Low</span><span>Mod</span><span>High</span><span>Dense</span></div>
+            <div class="interp-text" id="ba-interp-text"></div>
+          </div>
+        </div>
+
+        <div class="btn-grid btn-grid-2">
+          <button class="btn btn-secondary" id="ba-export">📋 Copy Results</button>
+          <button class="btn btn-danger"    id="ba-reset">✕ Reset Plot</button>
+        </div>
+
+        <div class="info-box">
+          <strong>Method:</strong> Stand at plot centre, rotate 360°. Every tree whose trunk <strong>fills the gauge gap</strong> at 1.3 m = +1 tally. Borderline trees = ½. <strong>Basal area = tally × BAF.</strong> Hold phone at arm's length (~65 cm).
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ PANEL 2 · CANOPY ══ -->
+    <div class="panel" id="panel-canopy">
+      <div class="panel-header">
+        <div class="panel-icon">🌿</div>
+        <div><div class="panel-title">Canopy Closure</div><div class="panel-sub">OTSU THRESHOLD · HEMISPHERICAL PHOTO METHOD</div></div>
+      </div>
+      <div class="panel-body">
+
+        <div class="canopy-big">
+          <div class="canopy-big-val"><span id="cc-result">—</span><span style="font-size:28px;color:var(--muted)">%</span></div>
+          <div class="canopy-big-lbl">Canopy closure · Otsu threshold: <span id="cc-thresh">—</span></div>
+        </div>
+
+        <div id="canopy-preview-wrap"><canvas id="canopy-canvas"></canvas></div>
+
+        <div class="btn-grid btn-grid-2">
+          <button class="btn btn-primary"   id="cc-photo-btn">📷 Take Photo</button>
+          <button class="btn btn-secondary" id="cc-save-btn" disabled>＋ Save Reading</button>
+        </div>
+        <input type="file" id="cc-file" accept="image/*" capture="environment" style="display:none">
+
+        <div class="info-box">
+          <strong>Method:</strong> Point phone <strong>straight up</strong> at canopy and photograph. Algorithm auto-detects sky vs canopy (Otsu threshold). Take multiple readings across the plot and average. Best on overcast days.
+        </div>
+
+        <div class="card">
+          <div class="card-title">// Site Readings</div>
+          <div class="chip-row chip-row-2" style="margin-bottom:10px">
+            <div class="chip"><span class="chip-val lg" id="cc-avg">—</span><span class="chip-lbl">Avg closure %</span></div>
+            <div class="chip"><span class="chip-val lg" id="cc-count">0</span><span class="chip-lbl">Readings</span></div>
+          </div>
+          <div class="canopy-table-wrap">
+            <table><thead><tr><th>#</th><th>Time</th><th>Otsu</th><th>Closure %</th></tr></thead>
+            <tbody id="cc-tbody"></tbody></table>
+          </div>
+        </div>
+
+        <div class="btn-grid btn-grid-2">
+          <button class="btn btn-secondary" id="cc-export">📋 Export CSV</button>
+          <button class="btn btn-danger"    id="cc-reset">✕ Clear Data</button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ PANEL 3 · TREE HEIGHT ══ -->
+    <div class="panel" id="panel-height">
+      <div class="panel-header">
+        <div class="panel-icon">📐</div>
+        <div><div class="panel-title">Tree Height</div><div class="panel-sub">OPTICAL HYPSOMETER · SLOPE-CORRECTED</div></div>
+      </div>
+      <div class="panel-body">
+
+        <!-- iOS permission prompt -->
+        <div class="orient-prompt" id="orient-prompt" style="display:none">
+          <strong>Tilt sensor permission needed</strong><br>
+          iOS requires explicit permission to read the motion sensor.<br><br>
+          <button class="btn btn-amber" id="orient-req-btn" style="width:auto;padding:10px 28px;font-size:13px">Enable Tilt Sensor</button>
+        </div>
+
+        <!-- Settings row: eye height, body height, units -->
+        <div class="card">
+          <div class="card-title">// Observer settings</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; align-items:end;">
+            <div>
+              <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:0.1em;margin-bottom:4px;">EYE HT</div>
+              <input class="eye-input" type="number" id="ht-eye" value="1.6" min="0.5" max="2.5" step="0.05" inputmode="decimal" style="width:100%">
+            </div>
+            <div>
+              <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:0.1em;margin-bottom:4px;">BODY HT</div>
+              <input class="eye-input" type="number" id="ht-body-ht" value="1.75" min="1.0" max="2.2" step="0.05" inputmode="decimal" style="width:100%">
+            </div>
+            <div>
+              <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:0.1em;margin-bottom:4px;">UNITS</div>
+              <button class="dist-unit-toggle" id="ht-dist-unit" style="width:100%;padding:10px 4px;border-radius:8px;">m</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main camera viewfinder -->
+        <div id="ht-cam-view" style="position:relative; background:#111; border-radius:10px;
+             overflow:hidden; aspect-ratio:9/16; max-height:55vh; border:1px solid var(--border);">
+          <video id="ht-video" autoplay playsinline muted
+            style="width:100%;height:100%;object-fit:cover;display:block;position:relative;z-index:1;"></video>
+
+          <!-- Combined overlay SVG: crosshair + rangefinder stadia -->
+          <svg id="ht-overlay-svg" viewBox="0 0 100 100" preserveAspectRatio="none"
+            style="position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;"></svg>
+
+          <!-- Top-left HUD: current angle live -->
+          <div style="position:absolute;top:8px;left:8px;z-index:4;
+               background:rgba(0,0,0,0.55);border-radius:6px;padding:5px 8px;
+               font-family:'Share Tech Mono',monospace;line-height:1.3;">
+            <div style="font-size:9px;color:var(--muted);letter-spacing:0.1em;">ANGLE</div>
+            <div style="font-size:22px;color:var(--green);"><span id="ht-live-angle">0</span>°</div>
+            <div id="ht-flip-btn"
+              style="font-size:8px;color:var(--amber);letter-spacing:0.06em;
+                     cursor:pointer;margin-top:2px;padding:2px 4px;
+                     border:1px solid rgba(251,191,36,0.3);border-radius:4px;
+                     text-align:center;-webkit-tap-highlight-color:transparent;"
+              onclick="htAngleFlip*=-1; toast(htAngleFlip===1 ? 'Angle: up=+, down=−' : 'Angle flipped: up=+, down=−');">
+              ⇅ FLIP
+            </div>
+          </div>
+
+          <!-- Top-right HUD: locked base / top angles -->
+          <div style="position:absolute;top:8px;right:8px;z-index:4;
+               background:rgba(0,0,0,0.55);border-radius:6px;padding:5px 8px;
+               font-family:'Share Tech Mono',monospace;text-align:right;line-height:1.5;">
+            <div style="font-size:9px;color:var(--muted);letter-spacing:0.1em;">BASE</div>
+            <div style="font-size:16px;" id="ht-base-disp">—°</div>
+            <div style="font-size:9px;color:var(--muted);letter-spacing:0.1em;margin-top:3px;">TOP</div>
+            <div style="font-size:16px;" id="ht-top-disp">—°</div>
+          </div>
+
+          <!-- Bottom gradient + instruction -->
+          <div id="ht-cam-hint" style="position:absolute;bottom:0;left:0;right:0;z-index:4;
+               background:linear-gradient(to top,rgba(0,0,0,0.8) 0%,transparent 100%);
+               padding:12px 10px 8px;font-family:'Share Tech Mono',monospace;
+               font-size:9px;color:rgba(74,222,128,0.8);text-align:center;
+               letter-spacing:0.08em;">AIM CROSSHAIR AT TREE BASE · TAP LOCK BASE</div>
+
+          <!-- No-camera message -->
+          <div id="ht-no-cam" style="position:absolute;inset:0;z-index:5;
+               display:flex;flex-direction:column;align-items:center;justify-content:center;
+               background:var(--surface2);gap:8px;padding:20px;text-align:center;">
+            <div style="font-size:36px;">📐</div>
+            <p style="font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--muted);line-height:1.6;">
+              Tap "Open Camera" to start.<br>Allow camera &amp; motion permissions.
+            </p>
+          </div>
+        </div>
+
+        <!-- Camera open + rangefinder toggle -->
+        <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+          <button class="btn btn-secondary" id="ht-cam-btn">📷 Open Camera</button>
+          <button class="btn btn-secondary" id="ht-stadia-btn" style="font-size:12px;padding:10px 4px;border-color:rgba(251,191,36,0.6);color:var(--amber);">📏 Stadia: ON</button>
+        </div>
+
+        <!-- Lock base / Lock top buttons -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button class="btn" id="ht-lock-base"
+            style="background:var(--surface3);border:2px solid var(--muted);color:var(--text);font-size:13px;padding:14px 6px;">
+            ▼ Lock Base
+          </button>
+          <button class="btn" id="ht-lock-top"
+            style="background:var(--surface3);border:2px solid var(--muted);color:var(--text);font-size:13px;padding:14px 6px;">
+            ▲ Lock Top
+          </button>
+        </div>
+
+        <!-- Reset angles -->
+        <button class="btn btn-danger" id="ht-reset-angles" style="padding:10px;">✕ Reset angles</button>
+
+        <!-- Distance input -->
+        <div class="card">
+          <div class="card-title">// Horizontal distance to tree</div>
+          <div class="dist-input-wrap">
+            <input class="dist-input" type="number" id="ht-dist" placeholder="20" min="0" step="0.5" inputmode="decimal">
+            <span id="ht-dist-unit-lbl" style="font-family:'Share Tech Mono',monospace;font-size:14px;color:var(--muted);padding:0 6px;">m</span>
+          </div>
+        </div>
+
+        <!-- Calculate -->
+        <button class="btn btn-primary" id="ht-calc">Calculate Height</button>
+
+        <!-- Result -->
+        <div class="height-result-big" id="ht-result-box" style="display:none">
+          <div class="height-val"><span id="ht-result-val">—</span><span class="unit" id="ht-result-unit"> m</span></div>
+          <div class="height-desc" id="ht-result-desc"></div>
+        </div>
+
+        <button class="btn btn-secondary" id="ht-save" style="display:none">＋ Save to Log</button>
+
+        <div class="info-box">
+          <strong>Method:</strong> Open camera, tilt to aim crosshair at tree <strong>base</strong> → Lock Base. Tilt up to <strong>treetop</strong> → Lock Top. Enter distance, Calculate.<br><br>
+          <strong>Angles:</strong> positive = above horizontal, negative = below. On a typical slope: base will be a small <em>negative</em> angle (looking slightly down to the base), top a larger <em>positive</em> angle (looking up). Formula: <strong>dist × (tan top − tan base)</strong>.<br><br>
+          <strong>Stadia lines</strong> show distance from tree using your body height as scale.
+        </div>
+
+        <!-- Log -->
+        <div class="card" id="ht-log-card" style="display:none">
+          <div class="card-title">// Height Log</div>
+          <div id="ht-log-list"></div>
+        </div>
+        <div class="btn-grid btn-grid-2" id="ht-log-actions" style="display:none">
+          <button class="btn btn-secondary" id="ht-export">📋 Copy Log</button>
+          <button class="btn btn-danger"    id="ht-clear">✕ Clear Log</button>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+
+// ══════════════════════════════════════
+// TABS
+// ══════════════════════════════════════
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+    if (tab.dataset.tab === 'height') initOrientOnce();
+  });
+});
+
+// ══════════════════════════════════════
+// TOAST
+// ══════════════════════════════════════
+let _tt;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(_tt); _tt = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+// ══════════════════════════════════════
+// PANEL 1 — BASAL AREA
+// ══════════════════════════════════════
+let baBaf = 2, baTally = 0, baHalf = 0, baLog = [];
+let baStream = null, baCamOn = false;
+
+document.querySelectorAll('[data-baf]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-baf]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    baBaf = parseFloat(btn.dataset.baf);
+    drawReticle();
+    if (rfOn) drawRangefinder();
+    baUpdateAll();
+  });
+});
+
+// ─ Camera ──────────────────────────────
+const baCamBtn = document.getElementById('ba-cam-btn');
+
+// FIX: do NOT use async/await — iOS Safari requires getUserMedia to be called
+// synchronously inside the click handler (no await before it).
+// Using .then()/.catch() keeps the call synchronous within the gesture.
+baCamBtn.addEventListener('click', () => {
+  if (baCamOn) { stopCam(); return; }
+
+  navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+    audio: false
+  }).then(stream => {
+    baStream = stream;
+    const vid = document.getElementById('ba-video');
+    vid.srcObject = stream;
+    // Hide overlay immediately — don't wait for loadedmetadata (unreliable on Android)
+    document.getElementById('ba-no-cam').style.display = 'none';
+    vid.play().catch(() => {}); // explicit play() call for Android Chrome
+    baCamOn = true;
+    baCamBtn.textContent = '⏹ Stop Camera';
+    drawReticle();
+  }).catch(err => {
+    const msg = err.name === 'NotAllowedError'
+      ? 'Camera permission denied — check browser settings.'
+      : 'Camera unavailable: ' + err.message;
+    document.getElementById('ba-no-cam-msg').textContent = msg;
+    toast('Camera error — check permissions');
+  });
+});
+
+function stopCam() {
+  if (baStream) { baStream.getTracks().forEach(t => t.stop()); baStream = null; }
+  document.getElementById('ba-video').srcObject = null;
+  document.getElementById('ba-no-cam').style.display = 'flex';
+  baCamOn = false;
+  baCamBtn.textContent = '▶ Start Camera';
+}
+
+// ─ Reticle ─────────────────────────────
+function drawReticle() {
+  const svg = document.getElementById('ba-svg');
+  const half = Math.sqrt(baBaf) * 3.5;
+  const cx = 50, cy = 50, bH = 18, bW = 0.6;
+  svg.innerHTML = `
+    <defs><filter id="glow"><feGaussianBlur stdDeviation="0.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    <circle cx="${cx}" cy="${cy}" r="0.6" fill="rgba(74,222,128,0.7)"/>
+    <line x1="${cx}" y1="${cy-5}" x2="${cx}" y2="${cy-1.5}" stroke="rgba(74,222,128,0.45)" stroke-width="0.4"/>
+    <line x1="${cx}" y1="${cy+1.5}" x2="${cx}" y2="${cy+5}" stroke="rgba(74,222,128,0.45)" stroke-width="0.4"/>
+    <line x1="${cx-5}" y1="${cy}" x2="${cx-1.5}" y2="${cy}" stroke="rgba(74,222,128,0.45)" stroke-width="0.4"/>
+    <line x1="${cx+1.5}" y1="${cy}" x2="${cx+5}" y2="${cy}" stroke="rgba(74,222,128,0.45)" stroke-width="0.4"/>
+    <rect x="${cx-half-bW/2}" y="${cy-bH/2}" width="${bW}" height="${bH}"
+      fill="none" stroke="rgba(74,222,128,0.95)" stroke-width="0.5" rx="0.2" filter="url(#glow)"/>
+    <rect x="${cx+half-bW/2}" y="${cy-bH/2}" width="${bW}" height="${bH}"
+      fill="none" stroke="rgba(74,222,128,0.95)" stroke-width="0.5" rx="0.2" filter="url(#glow)"/>
+    <line x1="${cx-half-2.5}" y1="${cy-bH/2}" x2="${cx-half+2.5}" y2="${cy-bH/2}" stroke="rgba(74,222,128,0.5)" stroke-width="0.35"/>
+    <line x1="${cx-half-2.5}" y1="${cy+bH/2}" x2="${cx-half+2.5}" y2="${cy+bH/2}" stroke="rgba(74,222,128,0.5)" stroke-width="0.35"/>
+    <line x1="${cx+half-2.5}" y1="${cy-bH/2}" x2="${cx+half+2.5}" y2="${cy-bH/2}" stroke="rgba(74,222,128,0.5)" stroke-width="0.35"/>
+    <line x1="${cx+half-2.5}" y1="${cy+bH/2}" x2="${cx+half+2.5}" y2="${cy+bH/2}" stroke="rgba(74,222,128,0.5)" stroke-width="0.35"/>
+    <line x1="5" y1="${cy}" x2="${cx-half-3}" y2="${cy}" stroke="rgba(74,222,128,0.15)" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+    <line x1="${cx+half+3}" y1="${cy}" x2="95" y2="${cy}" stroke="rgba(74,222,128,0.15)" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+    <text x="${cx}" y="${cy+bH/2+5}" text-anchor="middle" font-family="Share Tech Mono,monospace"
+      font-size="2.4" fill="rgba(74,222,128,0.5)">BAF ${baBaf}</text>`;
+}
+drawReticle();
+
+// ─ Rangefinder overlay ──────────────────
+// Maths: for BAF (m²/ha), critical half-angle tan = sqrt(BAF / (4π × 10000))
+// Limiting distance for a tree of diameter d (m): D = d / (2 × tanHalf)
+// We draw concentric arcs at D_limit for a chosen DBH.
+// On screen we represent distance as angular size of the bottom of frame:
+// the camera FOV is approximated from a typical phone (~65° horizontal).
+// We project D_limit onto the viewfinder as a fraction of the frame width
+// using: apparent_width_fraction = (d / D_limit) / tan(FOV/2) × 0.5
+// But since d/D_limit = 2·tanHalf by definition, every "in" tree has the same
+// apparent trunk width = gauge gap. So instead we draw rings at fixed on-screen
+// radii that correspond to distances, labelled in metres.
+//
+// Practical approach: assume phone camera horizontal FOV ≈ 65° (typical wide).
+// At distance D, a horizontal span of W metres subtends W/D radians ≈ W/(D·tan(FOV/2)) × 50%
+// of the frame width (in our 0–100 SVG coords, centre = 50).
+// We draw rings spaced at real-world distances (5 m, 10 m, 15 m, 20 m, 25 m)
+// where each ring shows the apparent span of a 1 m reference object,
+// so the user can judge distance by comparing a known object (e.g. their tape or boot).
+// Ring radius in SVG units = (refWidth_m / distance_m) / tan(FOV_rad/2) × 50
+
+let rfOn = false;
+const RF_FOV_DEG = 65; // typical phone rear camera horizontal FOV
+const RF_DISTANCES = [5, 10, 15, 20, 25]; // metres
+
+function limitingDist(dbhCm, baf) {
+  // D_limit (m) = (dbh_m / 2) / tanHalf
+  const tanHalf = Math.sqrt(baf) / 100;
+  return (dbhCm / 100) / (2 * tanHalf);
+}
+
+function drawRangefinder() {
+  const svg = document.getElementById('rf-svg');
+  const dbhCm = parseFloat(document.getElementById('rf-dbh').value) || 30;
+  const D_lim = limitingDist(dbhCm, baBaf);
+  const tanFovHalf = Math.tan((RF_FOV_DEG / 2) * Math.PI / 180);
+
+  // SVG viewBox is 0–100 × 0–100, portrait aspect.
+  // We'll draw horizontal arc lines across the frame at each distance.
+  // A horizontal ruler of 1 m at distance D occupies (1/D)/tanFovHalf × 50 SVG units.
+  // Rings are horizontal lines across the frame at vertical positions
+  // corresponding to the ground plane — but since we're looking forward (not down),
+  // we instead draw them as evenly-spaced horizontal stadia lines with distance labels,
+  // similar to a military rangefinder reticle.
+  //
+  // Stadia line y-position: we compress closer distances toward bottom of frame,
+  // further ones higher up, using a simple 1/D perspective projection.
+  // y = 100 - (k / D) where k is chosen so D=5m → y≈85, D=25m → y≈30.
+  const k = 350; // tuning constant for y projection
+
+  let out = `<defs>
+    <filter id="rfglow">
+      <feGaussianBlur stdDeviation="0.3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>`;
+
+  // Draw the limiting-distance ring for the chosen DBH as a highlighted line
+  const yLim = Math.max(10, Math.min(95, 100 - k / D_lim));
+  out += `<line x1="2" y1="${yLim.toFixed(1)}" x2="98" y2="${yLim.toFixed(1)}"
+    stroke="rgba(251,191,36,0.95)" stroke-width="0.6" stroke-dasharray="3 1.5"
+    filter="url(#rfglow)"/>`;
+  // Arrow markers on the limiting line
+  out += `<text x="3" y="${(yLim - 1.2).toFixed(1)}" font-family="Share Tech Mono,monospace"
+    font-size="3.2" fill="rgba(251,191,36,0.95)">◀ ${D_lim.toFixed(1)} m ▶</text>`;
+
+  // Draw stadia lines for fixed distances
+  RF_DISTANCES.forEach(D => {
+    const y = Math.max(10, Math.min(95, 100 - k / D));
+    const isLimiting = Math.abs(D - D_lim) < 1.5;
+    if (isLimiting) return; // already drawn above
+    const alpha = D <= 10 ? '0.55' : '0.35';
+    out += `<line x1="5" y1="${y.toFixed(1)}" x2="95" y2="${y.toFixed(1)}"
+      stroke="rgba(74,222,128,${alpha})" stroke-width="0.35" stroke-dasharray="2 2"/>`;
+    out += `<text x="3" y="${(y - 1).toFixed(1)}" font-family="Share Tech Mono,monospace"
+      font-size="2.6" fill="rgba(74,222,128,${alpha})">${D} m</text>`;
+  });
+
+  // Vertical centre line (helps align with trunk centre)
+  out += `<line x1="50" y1="55" x2="50" y2="98"
+    stroke="rgba(251,191,36,0.25)" stroke-width="0.3" stroke-dasharray="1.5 1.5"/>`;
+
+  // Gauge width indicator at limiting distance — shows how wide the trunk should appear
+  // apparent half-width at D_lim = (dbhCm/200) / (D_lim × tanFovHalf) × 50 SVG units
+  const apparentHalfW = ((dbhCm / 200) / (D_lim * tanFovHalf)) * 50;
+  const tickY = yLim;
+  out += `<line x1="${(50 - apparentHalfW).toFixed(1)}" y1="${tickY.toFixed(1)}"
+              x2="${(50 + apparentHalfW).toFixed(1)}" y2="${tickY.toFixed(1)}"
+    stroke="rgba(251,191,36,0.7)" stroke-width="1.2" stroke-linecap="round"/>`;
+  // End ticks
+  [50 - apparentHalfW, 50 + apparentHalfW].forEach(x => {
+    out += `<line x1="${x.toFixed(1)}" y1="${(tickY-2).toFixed(1)}"
+                x2="${x.toFixed(1)}" y2="${(tickY+2).toFixed(1)}"
+      stroke="rgba(251,191,36,0.85)" stroke-width="0.5"/>`;
+  });
+
+  svg.innerHTML = out;
+
+  // Update label
+  document.getElementById('rf-dbh-label').textContent =
+    `DBH ${dbhCm} cm\nD_lim ${D_lim.toFixed(1)} m`;
+}
+
+// Toggle rangefinder
+document.getElementById('rf-toggle').addEventListener('click', () => {
+  rfOn = !rfOn;
+  document.getElementById('rf-overlay').style.display = rfOn ? 'block' : 'none';
+  document.getElementById('rf-toggle').textContent = rfOn
+    ? '🎯 Rangefinder: ON' : '🎯 Rangefinder: OFF';
+  document.getElementById('rf-toggle').style.borderColor = rfOn
+    ? 'rgba(251,191,36,0.6)' : '';
+  document.getElementById('rf-toggle').style.color = rfOn
+    ? 'var(--amber)' : '';
+  if (rfOn) drawRangefinder();
+});
+
+// Redraw when DBH changes
+document.getElementById('rf-dbh').addEventListener('input', () => {
+  if (rfOn) drawRangefinder();
+});
+
+// Redraw when BAF changes — handled in BAF button listener above
+
+// ─ Tally ───────────────────────────────
+document.getElementById('ba-count').addEventListener('click', () => { baTally++; baLog.push('full'); baPulse(); baUpdateAll(); });
+document.getElementById('ba-half').addEventListener('click',  () => { baHalf++;  baLog.push('half'); baPulse(); baUpdateAll(); });
+document.getElementById('ba-undo').addEventListener('click',  () => {
+  if (!baLog.length) return;
+  const last = baLog.pop();
+  if (last === 'full') baTally = Math.max(0, baTally-1); else baHalf = Math.max(0, baHalf-1);
+  baUpdateAll(); toast('Last tally removed');
+});
+document.getElementById('ba-reset').addEventListener('click', () => {
+  if (!confirm('Reset tally to zero?')) return;
+  baTally = 0; baHalf = 0; baLog = []; baUpdateAll();
+});
+document.getElementById('ba-export').addEventListener('click', () => {
+  const ba = baArea();
+  copyText(['=== BASAL AREA SURVEY ===',
+    `BAF       : ${baBaf} m²/ha`,
+    `Tally     : ${baEff()}`,
+    `Basal area: ${ba.toFixed(1)} m²/ha`,
+    `Stocking  : ${baStock(ba)}`,
+    `Date/time : ${new Date().toISOString().slice(0,16).replace('T',' ')}`,
+  ].join('\n'), 'Results copied ✓');
+});
+
+function baEff()  { return baTally + baHalf * 0.5; }
+function baArea() { return baEff() * baBaf; }
+function baStock(ba) {
+  if (ba < 5) return 'Open'; if (ba < 15) return 'Low';
+  if (ba < 25) return 'Moderate'; if (ba < 40) return 'High'; return 'Dense';
+}
+const baDesc = {
+  'Open':'Very low stocking. Sparse canopy — early succession, heavily managed, or dune slack woodland.',
+  'Low':'Below-average stocking. Open canopy with gaps; typical of young plantations or disturbed stands.',
+  'Moderate':'Moderate stocking. Reasonably closed canopy; consistent with productive semi-natural woodland.',
+  'High':'High stocking. Dense stand; may indicate suppressed understorey and limited light penetration.',
+  'Dense':'Exceptionally dense. Self-thinning likely; consider silvicultural intervention.',
+};
+function baUpdateAll() {
+  const et = baEff(), ba = baArea(), cat = baStock(ba);
+  const etS = et % 1 ? et.toFixed(1) : String(et);
+  const baS = ba % 1 ? ba.toFixed(1) : String(ba);
+  document.getElementById('ba-hud-tally').textContent  = etS;
+  document.getElementById('ba-res-tally').textContent  = etS;
+  document.getElementById('ba-hud-ba').textContent     = baS;
+  document.getElementById('ba-res-ba').textContent     = baS;
+  document.getElementById('ba-hud-cat').textContent    = cat.slice(0,4);
+  document.getElementById('ba-res-cat').textContent    = cat;
+  document.getElementById('ba-interp-bar').style.width = Math.min(100,(ba/60)*100)+'%';
+  document.getElementById('ba-interp-text').textContent = baDesc[cat]||'';
+}
+function baPulse() {
+  const el = document.getElementById('ba-hud-tally');
+  el.style.transition='none'; el.style.transform='scale(1.25)';
+  setTimeout(()=>{ el.style.transition='transform 0.15s'; el.style.transform=''; }, 20);
+}
+
+// ══════════════════════════════════════
+// PANEL 2 — CANOPY CLOSURE
+// ══════════════════════════════════════
+let ccData=[], ccThresh=0, ccPct=null;
+const ccCanvas = document.getElementById('canopy-canvas');
+const ccCtx    = ccCanvas.getContext('2d');
+const ccFile   = document.getElementById('cc-file');
+
+document.getElementById('cc-photo-btn').addEventListener('click', () => ccFile.click());
+ccFile.addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => { const img=new Image(); img.onload=()=>processCanopy(img); img.src=ev.target.result; };
+  r.readAsDataURL(f);
+});
+
+function otsu(data, w, h) {
+  const hist = new Array(256).fill(0);
+  for (let i=0;i<data.length;i+=4) hist[Math.round(0.299*data[i]+0.587*data[i+1]+0.114*data[i+2])]++;
+  const total=w*h; let sum=0;
+  for (let i=0;i<256;i++) sum+=i*hist[i];
+  let sumB=0,wB=0,varMax=0,thresh=0;
+  for (let t=0;t<256;t++) {
+    wB+=hist[t]; if(!wB) continue; const wF=total-wB; if(!wF) break;
+    sumB+=t*hist[t]; const mB=sumB/wB, mF=(sum-sumB)/wF, v=wB*wF*(mB-mF)**2;
+    if(v>varMax){varMax=v;thresh=t;}
+  }
+  return thresh;
+}
+
+function processCanopy(img) {
+  const MAX=600; let w=img.width, h=img.height;
+  if(w>MAX){h=Math.round(h*MAX/w);w=MAX;}
+  ccCanvas.width=w; ccCanvas.height=h;
+  ccCtx.drawImage(img,0,0,w,h);
+  const id=ccCtx.getImageData(0,0,w,h), d=id.data;
+  ccThresh=otsu(d,w,h);
+  let canopy=0;
+  for(let i=0;i<d.length;i+=4){
+    const br=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+    if(br<ccThresh){d[i]=0;d[i+1]=0;d[i+2]=0;canopy++;}
+    else{d[i]=255;d[i+1]=255;d[i+2]=255;}
+  }
+  ccCtx.putImageData(id,0,0);
+  ccPct=(canopy/(w*h))*100;
+  document.getElementById('cc-result').textContent=ccPct.toFixed(1);
+  document.getElementById('cc-thresh').textContent=ccThresh;
+  document.getElementById('canopy-preview-wrap').style.display='block';
+  document.getElementById('cc-save-btn').disabled=false;
+  ccFile.value='';
+}
+
+document.getElementById('cc-save-btn').addEventListener('click', ()=>{
+  if(ccPct===null) return;
+  const now=new Date();
+  ccData.push({time:now.getHours()+':'+String(now.getMinutes()).padStart(2,'0'),thresh:ccThresh,closure:ccPct.toFixed(2)});
+  ccUpdateTable();
+  document.getElementById('cc-save-btn').disabled=true;
+  document.getElementById('canopy-preview-wrap').style.display='none';
+  document.getElementById('cc-result').textContent='—';
+  document.getElementById('cc-thresh').textContent='—';
+  ccPct=null; toast('Reading saved ✓');
+});
+
+function ccUpdateTable(){
+  const tb=document.getElementById('cc-tbody'); tb.innerHTML=''; let sum=0;
+  ccData.forEach((r,i)=>{
+    sum+=parseFloat(r.closure);
+    tb.innerHTML+=`<tr><td>${i+1}</td><td>${r.time}</td><td>${r.thresh}</td><td>${r.closure}</td></tr>`;
+  });
+  document.getElementById('cc-count').textContent=ccData.length;
+  document.getElementById('cc-avg').textContent=ccData.length?(sum/ccData.length).toFixed(1):'—';
+}
+
+document.getElementById('cc-reset').addEventListener('click',()=>{
+  if(!ccData.length||!confirm('Clear all canopy readings?')) return;
+  ccData=[]; ccUpdateTable();
+  document.getElementById('cc-avg').textContent='—';
+  document.getElementById('cc-count').textContent='0';
+});
+
+document.getElementById('cc-export').addEventListener('click',()=>{
+  if(!ccData.length){toast('No data to export');return;}
+  let csv='Reading,Time,Otsu Threshold,Canopy Closure (%)\n';
+  ccData.forEach((r,i)=>csv+=`${i+1},${r.time},${r.thresh},${r.closure}\n`);
+  const blob=new Blob([csv],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url;
+  a.download=`canopy_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click(); URL.revokeObjectURL(url); toast('CSV downloaded ✓');
+});
+
+// ══════════════════════════════════════
+// PANEL 3 — OPTICAL HYPSOMETER
+// ══════════════════════════════════════
+// Two-angle slope-corrected method:
+//   Height = dist × (tan(topAngle) + tan(|baseAngle|))  [base below horizontal]
+//   Height = dist × (tan(topAngle) - tan(baseAngle))    [base above horizontal]
+// Crosshair on live camera feed; gyroscope reads angle; stadia lines for distance.
+
+let htAngle      = 0;
+let htBaseAngle  = null;
+let htTopAngle   = null;
+let htDistUnit   = 'm';
+let htLastResult = null;
+let htLog        = [];
+let htStream     = null;
+let htCamOn      = false;
+let htStadiaOn   = true;
+let orientBound      = false;
+let orientInitDone   = false;
+
+// ─ Orientation ──────────────────────────
+function initOrientOnce() {
+  if (orientInitDone) return;
+  orientInitDone = true;
+  const needsPerm = typeof DeviceOrientationEvent !== 'undefined'
+                 && typeof DeviceOrientationEvent.requestPermission === 'function';
+  if (needsPerm) {
+    document.getElementById('orient-prompt').style.display = 'block';
+    document.getElementById('orient-req-btn').addEventListener('click', () => {
+      DeviceOrientationEvent.requestPermission().then(r => {
+        if (r === 'granted') {
+          document.getElementById('orient-prompt').style.display = 'none';
+          bindOrient();
+        } else toast('Motion sensor permission denied');
+      }).catch(() => toast('Could not request sensor permission'));
+    });
+  } else {
+    bindOrient();
+  }
+}
+
+function bindOrient() {
+  if (orientBound) return;
+  orientBound = true;
+  window.addEventListener('deviceorientation', onOrient, true);
+}
+
+let htAngleFlip = -1; // -1 = flipped (beta-90), +1 = normal (90-beta). Start flipped based on observed behaviour.
+
+function onOrient(e) {
+  if (e.beta === null) return;
+  // Raw elevation: positive = aiming up, negative = aiming down
+  // Different Android devices report beta differently — we allow user to flip if wrong
+  htAngle = Math.max(-85, Math.min(85, htAngleFlip * (90 - e.beta)));
+  document.getElementById('ht-live-angle').textContent = Math.round(htAngle);
+}
+
+// ─ Camera ──────────────────────────────
+document.getElementById('ht-cam-btn').addEventListener('click', () => {
+  if (htCamOn) { stopHtCam(); return; }
+  navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false
+  }).then(stream => {
+    htStream = stream;
+    const vid = document.getElementById('ht-video');
+    vid.srcObject = stream;
+    vid.play().catch(() => {});
+    document.getElementById('ht-no-cam').style.display = 'none';
+    htCamOn = true;
+    document.getElementById('ht-cam-btn').textContent = '⏹ Close Camera';
+    initOrientOnce();
+    drawOverlay();
+    updateHint();
+  }).catch(err => toast('Camera error: ' + err.message));
+});
+
+function stopHtCam() {
+  if (htStream) { htStream.getTracks().forEach(t => t.stop()); htStream = null; }
+  document.getElementById('ht-video').srcObject = null;
+  document.getElementById('ht-no-cam').style.display = 'flex';
+  htCamOn = false;
+  document.getElementById('ht-cam-btn').textContent = '📷 Open Camera';
+}
+
+// ─ Stadia toggle ───────────────────────
+document.getElementById('ht-stadia-btn').addEventListener('click', () => {
+  htStadiaOn = !htStadiaOn;
+  const btn = document.getElementById('ht-stadia-btn');
+  btn.textContent = htStadiaOn ? '📏 Stadia: ON' : '📏 Stadia: OFF';
+  btn.style.borderColor = htStadiaOn ? 'rgba(251,191,36,0.6)' : '';
+  btn.style.color = htStadiaOn ? 'var(--amber)' : '';
+  drawOverlay();
+});
+
+// ─ Lock base / top ─────────────────────
+document.getElementById('ht-lock-base').addEventListener('click', () => {
+  htBaseAngle = htAngle;
+  const btn = document.getElementById('ht-lock-base');
+  btn.style.borderColor = 'var(--red)';
+  btn.style.color = 'var(--red)';
+  btn.textContent = `▼ Base: ${Math.round(htBaseAngle)}°`;
+  document.getElementById('ht-base-disp').textContent = Math.round(htBaseAngle) + '°';
+  document.getElementById('ht-base-disp').style.color = 'var(--red)';
+  toast(`Base locked: ${Math.round(htBaseAngle)}°`);
+  updateHint(); drawOverlay(); autoCalc();
+});
+
+document.getElementById('ht-lock-top').addEventListener('click', () => {
+  htTopAngle = htAngle;
+  const btn = document.getElementById('ht-lock-top');
+  btn.style.borderColor = 'var(--green)';
+  btn.style.color = 'var(--green)';
+  btn.textContent = `▲ Top: ${Math.round(htTopAngle)}°`;
+  document.getElementById('ht-top-disp').textContent = Math.round(htTopAngle) + '°';
+  document.getElementById('ht-top-disp').style.color = 'var(--green)';
+  toast(`Top locked: ${Math.round(htTopAngle)}°`);
+  updateHint(); drawOverlay(); autoCalc();
+});
+
+document.getElementById('ht-reset-angles').addEventListener('click', () => {
+  htBaseAngle = null; htTopAngle = null;
+  const baseBtn = document.getElementById('ht-lock-base');
+  const topBtn  = document.getElementById('ht-lock-top');
+  baseBtn.style.borderColor = 'var(--muted)'; baseBtn.style.color = 'var(--text)';
+  baseBtn.textContent = '▼ Lock Base';
+  topBtn.style.borderColor  = 'var(--muted)'; topBtn.style.color  = 'var(--text)';
+  topBtn.textContent  = '▲ Lock Top';
+  document.getElementById('ht-base-disp').textContent = '—°';
+  document.getElementById('ht-base-disp').style.color = '';
+  document.getElementById('ht-top-disp').textContent  = '—°';
+  document.getElementById('ht-top-disp').style.color  = '';
+  document.getElementById('ht-result-box').style.display = 'none';
+  document.getElementById('ht-save').style.display = 'none';
+  updateHint(); drawOverlay();
+});
+
+function updateHint() {
+  const el = document.getElementById('ht-cam-hint');
+  if (htBaseAngle === null) {
+    el.textContent = 'AIM CROSSHAIR AT TREE BASE · TAP LOCK BASE';
+    el.style.color = 'rgba(74,222,128,0.8)';
+  } else if (htTopAngle === null) {
+    el.textContent = 'NOW AIM AT TREETOP · TAP LOCK TOP';
+    el.style.color = 'rgba(251,191,36,0.9)';
+  } else {
+    el.textContent = 'BOTH ANGLES SET · ENTER DISTANCE & CALCULATE';
+    el.style.color = 'rgba(96,165,250,0.9)';
+  }
+}
+
+// ─ Overlay: crosshair + locked lines + stadia ──
+const HT_VFOV  = 75;
+const HT_DISTS = [10, 15, 20, 25, 30, 35];
+const HT_COLS  = [
+  'rgba(248,113,113,0.85)', 'rgba(251,191,36,0.85)',
+  'rgba(74,222,128,0.95)',  'rgba(74,222,128,0.7)',
+  'rgba(96,165,250,0.85)',  'rgba(96,165,250,0.6)'
+];
+
+function angleToY(deg) {
+  return 50 - (deg / (HT_VFOV / 2)) * 50;
+}
+
+function drawOverlay() {
+  const svg = document.getElementById('ht-overlay-svg');
+  const eyeHt  = parseFloat(document.getElementById('ht-eye').value)     || 1.6;
+  const bodyHt = parseFloat(document.getElementById('ht-body-ht').value) || 1.75;
+
+  let out = `<defs><filter id="htglow">
+    <feGaussianBlur stdDeviation="0.4" result="b"/>
+    <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter></defs>`;
+
+  // ── Stadia lines ──
+  if (htStadiaOn) {
+    HT_DISTS.forEach((D, i) => {
+      const col   = HT_COLS[i];
+      const yFeet = angleToY(-Math.atan2(eyeHt, D) * 180 / Math.PI);
+      const yHead = angleToY( Math.atan2(bodyHt - eyeHt, D) * 180 / Math.PI);
+      if (yFeet < 5 || yFeet > 98) return;
+      out += `<line x1="12" y1="${yFeet.toFixed(1)}" x2="88" y2="${yFeet.toFixed(1)}"
+        stroke="${col}" stroke-width="0.5" stroke-dasharray="3 2"/>`;
+      out += `<rect x="0.5" y="${(yFeet-3.8).toFixed(1)}" width="11" height="4.5" rx="1" fill="rgba(0,0,0,0.6)"/>`;
+      out += `<text x="6" y="${(yFeet-0.8).toFixed(1)}" font-family="Share Tech Mono,monospace"
+        font-size="3" text-anchor="middle" fill="${col}">${D}m</text>`;
+      if (yHead > 5 && yHead < 95) {
+        out += `<line x1="90" y1="${yHead.toFixed(1)}" x2="90" y2="${yFeet.toFixed(1)}"
+          stroke="${col}" stroke-width="0.4" opacity="0.6"/>`;
+        out += `<line x1="88" y1="${yHead.toFixed(1)}" x2="92" y2="${yHead.toFixed(1)}"
+          stroke="${col}" stroke-width="0.4" opacity="0.6"/>`;
+        out += `<line x1="88" y1="${yFeet.toFixed(1)}" x2="92" y2="${yFeet.toFixed(1)}"
+          stroke="${col}" stroke-width="0.4" opacity="0.6"/>`;
+      }
+    });
+  }
+
+  // ── Locked base line (red) ──
+  if (htBaseAngle !== null) {
+    const yB = angleToY(htBaseAngle);
+    if (yB >= 0 && yB <= 100) {
+      out += `<line x1="5" y1="${yB.toFixed(1)}" x2="94" y2="${yB.toFixed(1)}"
+        stroke="rgba(0,0,0,0.4)" stroke-width="2"/>`;
+      out += `<line x1="5" y1="${yB.toFixed(1)}" x2="94" y2="${yB.toFixed(1)}"
+        stroke="#f87171" stroke-width="1.2" stroke-dasharray="5 2"/>`;
+      out += `<rect x="94.5" y="${(yB-3.2).toFixed(1)}" width="5.5" height="4" rx="0.8" fill="rgba(0,0,0,0.7)"/>`;
+      out += `<text x="97.2" y="${(yB-0.5).toFixed(1)}" font-family="Share Tech Mono,monospace"
+        font-size="3" text-anchor="middle" fill="#f87171">B</text>`;
+    }
+  }
+
+  // ── Locked top line (green) ──
+  if (htTopAngle !== null) {
+    const yT = angleToY(htTopAngle);
+    if (yT >= 0 && yT <= 100) {
+      out += `<line x1="5" y1="${yT.toFixed(1)}" x2="94" y2="${yT.toFixed(1)}"
+        stroke="rgba(0,0,0,0.4)" stroke-width="2"/>`;
+      out += `<line x1="5" y1="${yT.toFixed(1)}" x2="94" y2="${yT.toFixed(1)}"
+        stroke="#4ade80" stroke-width="1.2" stroke-dasharray="5 2"/>`;
+      out += `<rect x="94.5" y="${(yT-3.2).toFixed(1)}" width="5.5" height="4" rx="0.8" fill="rgba(0,0,0,0.7)"/>`;
+      out += `<text x="97.2" y="${(yT-0.5).toFixed(1)}" font-family="Share Tech Mono,monospace"
+        font-size="3" text-anchor="middle" fill="#4ade80">T</text>`;
+    }
+  }
+
+  // ── Fixed crosshair — always at screen centre, does NOT move ──
+  // The phone tilts until this fixed reticle aligns with the target.
+  // Angle is read from the gyroscope and shown in the HUD numerically.
+  const yC = 50; // always dead centre
+  const cCol = htBaseAngle === null ? '#4ade80'
+             : htTopAngle  === null ? '#fbbf24'
+             : '#60a5fa';
+  // Shadow lines for contrast
+  out += `<line x1="5"  y1="${yC}" x2="43" y2="${yC}"
+    stroke="rgba(0,0,0,0.6)" stroke-width="1.2" stroke-linecap="round"/>`;
+  out += `<line x1="57" y1="${yC}" x2="95" y2="${yC}"
+    stroke="rgba(0,0,0,0.6)" stroke-width="1.2" stroke-linecap="round"/>`;
+  out += `<line x1="50" y1="${yC-5}" x2="50" y2="${yC+5}"
+    stroke="rgba(0,0,0,0.6)" stroke-width="1.2" stroke-linecap="round"/>`;
+  // Bright foreground lines
+  out += `<line x1="5"  y1="${yC}" x2="43" y2="${yC}"
+    stroke="${cCol}" stroke-width="0.9" stroke-linecap="round"/>`;
+  out += `<line x1="57" y1="${yC}" x2="95" y2="${yC}"
+    stroke="${cCol}" stroke-width="0.9" stroke-linecap="round"/>`;
+  out += `<line x1="50" y1="${yC-5}" x2="50" y2="${yC+5}"
+    stroke="${cCol}" stroke-width="0.9" stroke-linecap="round"/>`;
+  // Centre dot
+  out += `<circle cx="50" cy="${yC}" r="2.5" fill="rgba(0,0,0,0.5)"/>`;
+  out += `<circle cx="50" cy="${yC}" r="1.6" fill="${cCol}"/>`;
+  // End ticks
+  out += `<line x1="5" y1="${yC-2}" x2="5" y2="${yC+2}" stroke="${cCol}" stroke-width="0.6"/>`;
+  out += `<line x1="95" y1="${yC-2}" x2="95" y2="${yC+2}" stroke="${cCol}" stroke-width="0.6"/>`;
+
+  svg.innerHTML = out;
+}
+
+// ─ Auto-calculate when both angles locked ──
+function autoCalc() {
+  if (htBaseAngle !== null && htTopAngle !== null) {
+    const dist = parseFloat(document.getElementById('ht-dist').value);
+    if (dist > 0) calcHeight();
+  }
+}
+
+// ─ Units toggle ────────────────────────
+document.getElementById('ht-dist-unit').addEventListener('click', () => {
+  htDistUnit = htDistUnit === 'm' ? 'ft' : 'm';
+  document.getElementById('ht-dist-unit').textContent  = htDistUnit;
+  document.getElementById('ht-dist-unit-lbl').textContent = htDistUnit;
+  document.getElementById('ht-eye').value     = htDistUnit === 'm' ? '1.6'  : '5.2';
+  document.getElementById('ht-body-ht').value = htDistUnit === 'm' ? '1.75' : '5.7';
+});
+
+// ─ Calculate ────────────────────────────
+document.getElementById('ht-calc').addEventListener('click', calcHeight);
+document.getElementById('ht-dist').addEventListener('input', autoCalc);
+
+function calcHeight() {
+  const dist = parseFloat(document.getElementById('ht-dist').value);
+  const eye  = parseFloat(document.getElementById('ht-eye').value) || 1.6;
+  if (!dist || dist <= 0) { toast('Enter a valid distance'); return; }
+
+  let h, formula;
+
+  if (htBaseAngle !== null && htTopAngle !== null) {
+    // Universal two-angle slope formula — works for all slope configurations:
+    // h = dist × (tan(top) - tan(base))
+    // Signs handle everything automatically:
+    //   top +20°, base -5°  → dist × (tan20 - tan(-5))  = dist × (0.36 + 0.09) ✓
+    //   top +20°, base +5°  → dist × (tan20 - tan5)     = dist × (0.36 - 0.09) ✓
+    //   top -5°,  base -20° → dist × (tan(-5) - tan(-20)) = dist × (-0.09 + 0.36) ✓
+    const topRad  = htTopAngle  * Math.PI / 180;
+    const baseRad = htBaseAngle * Math.PI / 180;
+    h = dist * (Math.tan(topRad) - Math.tan(baseRad));
+    const tSign = htTopAngle  >= 0 ? '+' : '';
+    const bSign = htBaseAngle >= 0 ? '+' : '';
+    formula = `${dist}×(tan${tSign}${Math.round(htTopAngle)}° − tan${bSign}${Math.round(htBaseAngle)}°)`;
+  } else if (htTopAngle !== null) {
+    // Single angle — flat ground assumed, add eye height
+    const topRad = htTopAngle * Math.PI / 180;
+    h = dist * Math.tan(topRad) + eye;
+    const tSign = htTopAngle >= 0 ? '+' : '';
+    formula = `${dist}×tan${tSign}${Math.round(htTopAngle)}° + ${eye}m eye`;
+  } else {
+    toast('Lock at least the top angle first');
+    return;
+  }
+
+  // h should always be positive for a real tree — if negative, angles were locked wrong
+  if (h <= 0) {
+    toast('⚠ Negative result — check angles: top must be higher than base');
+    document.getElementById('ht-result-val').textContent  = '?';
+    document.getElementById('ht-result-unit').textContent = '';
+    document.getElementById('ht-result-desc').textContent = formula + ' = ' + h.toFixed(1) + ' — recheck angles';
+    document.getElementById('ht-result-box').style.display = 'block';
+    document.getElementById('ht-save').style.display = 'none';
+    return;
+  }
+
+  htLastResult = {
+    height: h.toFixed(2),
+    topAngle:  htTopAngle  !== null ? Math.round(htTopAngle)  : null,
+    baseAngle: htBaseAngle !== null ? Math.round(htBaseAngle) : null,
+    dist, eye, unit: htDistUnit, formula
+  };
+  document.getElementById('ht-result-val').textContent  = h.toFixed(1);
+  document.getElementById('ht-result-unit').textContent = ' ' + htDistUnit;
+  document.getElementById('ht-result-desc').textContent = formula;
+  document.getElementById('ht-result-box').style.display = 'block';
+  document.getElementById('ht-save').style.display       = 'block';
+}
+
+// ─ Save / log / export ─────────────────
+document.getElementById('ht-save').addEventListener('click', () => {
+  if (!htLastResult) return;
+  htLog.push({ ...htLastResult, time: new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) });
+  renderLog();
+  document.getElementById('ht-save').style.display = 'none';
+  toast('Height saved ✓');
+});
+
+function renderLog() {
+  const list = document.getElementById('ht-log-list');
+  list.innerHTML = '';
+  htLog.forEach((r, i) => {
+    const base = r.baseAngle !== null ? `B:${r.baseAngle}°` : 'flat';
+    list.innerHTML += `<div class="height-log-item">
+      <div>
+        <div class="height-log-val">${r.height} ${r.unit}</div>
+        <div class="height-log-meta">${r.time} · T:${r.topAngle}° ${base} · ${r.dist}${r.unit}</div>
+      </div>
+      <div style="color:var(--muted);font-size:11px">#${i+1}</div>
+    </div>`;
+  });
+  document.getElementById('ht-log-card').style.display    = htLog.length ? 'block' : 'none';
+  document.getElementById('ht-log-actions').style.display = htLog.length ? 'grid'  : 'none';
+}
+
+document.getElementById('ht-clear').addEventListener('click', () => {
+  if (!confirm('Clear height log?')) return;
+  htLog = []; renderLog();
+});
+
+document.getElementById('ht-export').addEventListener('click', () => {
+  if (!htLog.length) return;
+  let txt = '=== TREE HEIGHT LOG ===\n';
+  htLog.forEach((r, i) => {
+    txt += `#${i+1}  ${r.time}  ${r.height} ${r.unit}  [${r.formula}]\n`;
+  });
+  const vals = htLog.map(r => parseFloat(r.height));
+  txt += `\nMean: ${(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2)} ${htLog[0].unit}`;
+  txt += `   Max: ${Math.max(...vals).toFixed(2)} ${htLog[0].unit}   n=${htLog.length}`;
+  copyText(txt, 'Log copied ✓');
+});
+
+['ht-eye','ht-body-ht'].forEach(id =>
+  document.getElementById(id).addEventListener('input', drawOverlay)
+);
+
+updateHint();
+drawOverlay();
+
+// ══════════════════════════════════════
+// UTILS
+// ══════════════════════════════════════
+function copyText(txt, msg){
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(txt).then(()=>toast(msg)).catch(()=>prompt('Copy:',txt));
+  else prompt('Copy:',txt);
+}
+</script>
+</body>
+</html>
