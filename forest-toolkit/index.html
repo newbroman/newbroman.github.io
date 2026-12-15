@@ -277,7 +277,7 @@ td { color: var(--text); }
         </div>
 
         <div class="info-box">
-          <strong>Method:</strong> Stand at plot centre, rotate 360°. Every tree whose trunk <strong>fills the gauge gap</strong> at 1.3 m = +1 tally. Borderline trees = ½. <strong>Basal area = tally × BAF.</strong> Hold phone at arm's length (~65 cm).
+          <strong>Method:</strong> Stand at plot centre, rotate 360°. Every tree whose trunk <strong>fills the gauge gap</strong> at 1.3 m = +1 tally. Borderline trees = ½. <strong>Basal area = tally × BAF.</strong> The gap assumes a typical phone camera (about 47° across, held upright); arm's length does not matter. <strong>Check before serious work:</strong> with the rangefinder on, an object as wide as the DBH shown should just fill the gap at the distance shown (30 cm at 10.6 m for BAF 2). The Android app reads your camera's real angle.
         </div>
 
       </div>
@@ -563,9 +563,16 @@ function stopCam() {
 }
 
 // ─ Reticle ─────────────────────────────
+// Assumed horizontal field of view of a phone's rear camera held upright (portrait). A browser cannot read
+// the real value (the Android app does), so the gauge and the rangefinder share this one estimate.
+const CAM_HFOV_DEG = 47;
+const tanCamHalf = Math.tan((CAM_HFOV_DEG / 2) * Math.PI / 180);
+
 function drawReticle() {
   const svg = document.getElementById('ba-svg');
-  const half = Math.sqrt(baBaf) * 3.5;
+  // Half the gauge gap, in SVG units (frame width = 100): tan(gauge half-angle) / tan(FOV/2) × 50,
+  // with tan(gauge half-angle) = √BAF / 100 (a tree is IN when its DBH : distance > 1 : 50/√BAF).
+  const half = (Math.sqrt(baBaf) / 100) / tanCamHalf * 50;
   const cx = 50, cy = 50, bH = 18, bW = 0.6;
   svg.innerHTML = `
     <defs><filter id="glow"><feGaussianBlur stdDeviation="0.5" result="b"/>
@@ -591,7 +598,7 @@ function drawReticle() {
 drawReticle();
 
 // ─ Rangefinder overlay ──────────────────
-// Maths: for BAF (m²/ha), critical half-angle tan = sqrt(BAF / (4π × 10000))
+// Maths: for BAF (m²/ha), critical half-angle tan = √BAF / 100
 // Limiting distance for a tree of diameter d (m): D = d / (2 × tanHalf)
 // We draw concentric arcs at D_limit for a chosen DBH.
 // On screen we represent distance as angular size of the bottom of frame:
@@ -611,11 +618,11 @@ drawReticle();
 // Ring radius in SVG units = (refWidth_m / distance_m) / tan(FOV_rad/2) × 50
 
 let rfOn = false;
-const RF_FOV_DEG = 65; // typical phone rear camera horizontal FOV
+// Camera field of view: CAM_HFOV_DEG above, shared with the gauge.
 const RF_DISTANCES = [5, 10, 15, 20, 25]; // metres
 
 function limitingDist(dbhCm, baf) {
-  // D_limit (m) = (dbh_m / 2) / tanHalf
+  // D_limit (m) = dbh_m / (2 × tanHalf)
   const tanHalf = Math.sqrt(baf) / 100;
   return (dbhCm / 100) / (2 * tanHalf);
 }
@@ -624,7 +631,7 @@ function drawRangefinder() {
   const svg = document.getElementById('rf-svg');
   const dbhCm = parseFloat(document.getElementById('rf-dbh').value) || 30;
   const D_lim = limitingDist(dbhCm, baBaf);
-  const tanFovHalf = Math.tan((RF_FOV_DEG / 2) * Math.PI / 180);
+  const tanFovHalf = tanCamHalf;
 
   // SVG viewBox is 0–100 × 0–100, portrait aspect.
   // We'll draw horizontal arc lines across the frame at each distance.
