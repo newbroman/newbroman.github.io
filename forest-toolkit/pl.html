@@ -277,7 +277,7 @@ td { color: var(--text); }
         </div>
 
         <div class="info-box">
-          <strong>Metoda:</strong> Stań w środku powierzchni i obróć się o 360°. Każde drzewo, którego pień na wysokości 1,3 m <strong>wypełnia szczelinę relaskopu</strong>, to +1 w liczniku. Drzewa graniczne = ½. <strong>Pole przekroju = licznik × BAF.</strong> Szczelina zakłada typowy aparat telefonu (ok. 47° w poziomie, telefon trzymany pionowo); odległość telefonu od oka nie ma znaczenia. <strong>Sprawdź przed poważnymi pomiarami:</strong> przy włączonym dalmierzu przedmiot o szerokości podanej pierśnicy powinien dokładnie wypełniać szczelinę z podanej odległości (30 cm z 10,6 m przy BAF 2). Aplikacja na Androida odczytuje rzeczywisty kąt aparatu.
+          <strong>Metoda:</strong> Stań w środku powierzchni i obróć się o 360°. Każde drzewo, którego pień na wysokości 1,3 m <strong>wypełnia szczelinę relaskopu</strong>, to +1 w liczniku. Drzewa graniczne = ½. <strong>Pole przekroju = licznik × BAF.</strong> Szczelina zakłada typowy aparat telefonu (ok. 47° w poziomie, telefon trzymany pionowo); odległość telefonu od oka nie ma znaczenia. <strong>Sprawdź przed poważnymi pomiarami:</strong> przy włączonym dalmierzu przedmiot o szerokości podanej pierśnicy powinien dokładnie wypełniać szczelinę z podanej odległości (30 cm z 10,6 m przy BAF 2). Aplikacja na Androida odczytuje rzeczywisty kąt aparatu. <strong>Dalmierz:</strong> linie wyznaczają grunt w odległości 5–25 m, gdy telefon jest trzymany poziomo na wysokości oczu (1,6 m); bursztynowa linia to odległość graniczna dla ustawionej pierśnicy, więc drzewo tej grubości, którego podstawa jest dalej, NIE liczy się.
         </div>
 
       </div>
@@ -460,7 +460,7 @@ td { color: var(--text); }
         <div class="info-box">
           <strong>Metoda:</strong> Otwórz kamerę, przechyl telefon i wyceluj krzyżem w <strong>podstawę</strong> pnia → Zablokuj podstawę. Przechyl w górę na <strong>wierzchołek</strong> → Zablokuj wierzchołek. Wpisz odległość i oblicz.<br><br>
           <strong>Kąty:</strong> dodatnie = powyżej poziomu, ujemne = poniżej. Zwykle podstawa ma mały kąt <em>ujemny</em> (patrzysz lekko w dół na podstawę), a wierzchołek większy kąt <em>dodatni</em> (patrzysz w górę). Wzór: <strong>odl. × (tan wierzch. − tan podst.)</strong>; działa także na stoku.<br><br>
-          <strong>Kreski dalmiercze</strong> pokazują odległość od drzewa, przyjmując Twój wzrost za skalę.
+          <strong>Kreski dalmiercze:</strong> każda kreska to wzrost osoby (Twój wzrost) stojącej w tej odległości, obliczony z ustawionej wysokości oczu i wzrostu. Poproś kogoś, aby stanął przy drzewie: kreska, która obejmuje go od stóp do głowy, wskazuje Twoją odległość. Kreski i zablokowane linie pozostają przypięte do widoku, gdy przechylasz telefon.
         </div>
 
         <!-- Log -->
@@ -567,6 +567,16 @@ function stopCam() {
 // the real value (the Android app does), so the gauge and the rangefinder share this one estimate.
 const CAM_HFOV_DEG = 47;
 const tanCamHalf = Math.tan((CAM_HFOV_DEG / 2) * Math.PI / 180);
+// The video fills its box (object-fit: cover) with square pixels, so if the box's width spans CAM_HFOV_DEG,
+// its height spans tan(half) × height/width. Returns tan of half the box's vertical field of view.
+function tanHalfV(box) {
+  const r = box.getBoundingClientRect();
+  return tanCamHalf * ((r.width > 0 && r.height > 0) ? r.height / r.width : 14 / 9);
+}
+// Vertical position (0–100 SVG units, preserveAspectRatio none) of a direction `deg` above the view axis.
+function yForAngle(deg, tv) {
+  return 50 - Math.tan(deg * Math.PI / 180) / tv * 50;
+}
 
 function drawReticle() {
   const svg = document.getElementById('ba-svg');
@@ -598,25 +608,11 @@ function drawReticle() {
 drawReticle();
 
 // ─ Rangefinder overlay ──────────────────
-// Maths: for BAF (m²/ha), critical half-angle tan = √BAF / 100
-// Limiting distance for a tree of diameter d (m): D = d / (2 × tanHalf)
-// We draw concentric arcs at D_limit for a chosen DBH.
-// On screen we represent distance as angular size of the bottom of frame:
-// the camera FOV is approximated from a typical phone (~65° horizontal).
-// We project D_limit onto the viewfinder as a fraction of the frame width
-// using: apparent_width_fraction = (d / D_limit) / tan(FOV/2) × 0.5
-// But since d/D_limit = 2·tanHalf by definition, every "in" tree has the same
-// apparent trunk width = gauge gap. So instead we draw rings at fixed on-screen
-// radii that correspond to distances, labelled in metres.
-//
-// Practical approach: assume phone camera horizontal FOV ≈ 65° (typical wide).
-// At distance D, a horizontal span of W metres subtends W/D radians ≈ W/(D·tan(FOV/2)) × 50%
-// of the frame width (in our 0–100 SVG coords, centre = 50).
-// We draw rings spaced at real-world distances (5 m, 10 m, 15 m, 20 m, 25 m)
-// where each ring shows the apparent span of a 1 m reference object,
-// so the user can judge distance by comparing a known object (e.g. their tape or boot).
-// Ring radius in SVG units = (refWidth_m / distance_m) / tan(FOV_rad/2) × 50
-
+// Limiting distance for a tree of DBH d (m): D = d / (2 × tanHalf), tanHalf = √BAF / 100.
+// The distance lines mark the ground: with the phone held level at eye height (RF_EYE_M), the ground D metres
+// away is tan⁻¹(eye / D) below the view axis. Near distances sit low in the view, far ones close to the centre.
+// The amber line is the limiting distance for the DBH set: a tree of that size whose base is beyond it is OUT.
+const RF_EYE_M = 1.6;
 let rfOn = false;
 // Camera field of view: CAM_HFOV_DEG above, shared with the gauge.
 const RF_DISTANCES = [5, 10, 15, 20, 25]; // metres
@@ -633,18 +629,9 @@ function drawRangefinder() {
   const D_lim = limitingDist(dbhCm, baBaf);
   const tanFovHalf = tanCamHalf;
 
-  // SVG viewBox is 0–100 × 0–100, portrait aspect.
-  // We'll draw horizontal arc lines across the frame at each distance.
-  // A horizontal ruler of 1 m at distance D occupies (1/D)/tanFovHalf × 50 SVG units.
-  // Rings are horizontal lines across the frame at vertical positions
-  // corresponding to the ground plane — but since we're looking forward (not down),
-  // we instead draw them as evenly-spaced horizontal stadia lines with distance labels,
-  // similar to a military rangefinder reticle.
-  //
-  // Stadia line y-position: we compress closer distances toward bottom of frame,
-  // further ones higher up, using a simple 1/D perspective projection.
-  // y = 100 - (k / D) where k is chosen so D=5m → y≈85, D=25m → y≈30.
-  const k = 350; // tuning constant for y projection
+  // Ground line at distance D, phone level at eye height: RF_EYE_M / D below the axis, in tan units.
+  const tv = tanHalfV(document.getElementById('cam-view'));
+  const groundY = D => 50 + (RF_EYE_M / D) / tv * 50;
 
   let out = `<defs>
     <filter id="rfglow">
@@ -654,7 +641,7 @@ function drawRangefinder() {
   </defs>`;
 
   // Draw the limiting-distance ring for the chosen DBH as a highlighted line
-  const yLim = Math.max(10, Math.min(95, 100 - k / D_lim));
+  const yLim = Math.max(10, Math.min(97, groundY(D_lim)));
   out += `<line x1="2" y1="${yLim.toFixed(1)}" x2="98" y2="${yLim.toFixed(1)}"
     stroke="rgba(251,191,36,0.95)" stroke-width="0.6" stroke-dasharray="3 1.5"
     filter="url(#rfglow)"/>`;
@@ -662,14 +649,18 @@ function drawRangefinder() {
   out += `<text x="3" y="${(yLim - 1.2).toFixed(1)}" font-family="Share Tech Mono,monospace"
     font-size="3.2" fill="rgba(251,191,36,0.95)">◀ ${D_lim.toFixed(1)} m ▶</text>`;
 
-  // Draw stadia lines for fixed distances
+  // Draw lines for fixed distances; skip a label that would overlap the one drawn before it.
+  let lastLabelY = yLim;
   RF_DISTANCES.forEach(D => {
-    const y = Math.max(10, Math.min(95, 100 - k / D));
-    const isLimiting = Math.abs(D - D_lim) < 1.5;
+    const y = groundY(D);
+    if (y > 97) return; // too close to show
+    const isLimiting = Math.abs(groundY(D) - yLim) < 2.5;
     if (isLimiting) return; // already drawn above
     const alpha = D <= 10 ? '0.55' : '0.35';
     out += `<line x1="5" y1="${y.toFixed(1)}" x2="95" y2="${y.toFixed(1)}"
       stroke="rgba(74,222,128,${alpha})" stroke-width="0.35" stroke-dasharray="2 2"/>`;
+    if (Math.abs(y - lastLabelY) < 3.2) return;
+    lastLabelY = y;
     out += `<text x="3" y="${(y - 1).toFixed(1)}" font-family="Share Tech Mono,monospace"
       font-size="2.6" fill="rgba(74,222,128,${alpha})">${D} m</text>`;
   });
@@ -922,7 +913,12 @@ function onOrient(e) {
   // Different Android devices report beta differently — we allow user to flip if wrong
   htAngle = Math.max(-85, Math.min(85, htAngleFlip * (90 - e.beta)));
   document.getElementById('ht-live-angle').textContent = Math.round(htAngle);
+  if (htCamOn && !htDrawPending) {
+    htDrawPending = true;
+    requestAnimationFrame(() => { htDrawPending = false; drawOverlay(); });
+  }
 }
+let htDrawPending = false;
 
 // ─ Camera ──────────────────────────────
 document.getElementById('ht-cam-btn').addEventListener('click', () => {
@@ -1018,7 +1014,6 @@ function updateHint() {
 }
 
 // ─ Overlay: crosshair + locked lines + stadia ──
-const HT_VFOV  = 75;
 const HT_DISTS = [10, 15, 20, 25, 30, 35];
 const HT_COLS  = [
   'rgba(248,113,113,0.85)', 'rgba(251,191,36,0.85)',
@@ -1026,8 +1021,10 @@ const HT_COLS  = [
   'rgba(96,165,250,0.85)',  'rgba(96,165,250,0.6)'
 ];
 
+// World angle (degrees above horizontal) → position in the view, given the phone's current elevation.
+// Lines are anchored in the world: they move as the phone tilts.
 function angleToY(deg) {
-  return 50 - (deg / (HT_VFOV / 2)) * 50;
+  return yForAngle(deg - htAngle, tanHalfV(document.getElementById('ht-cam-view')));
 }
 
 function drawOverlay() {
@@ -1042,6 +1039,7 @@ function drawOverlay() {
 
   // ── Stadia lines ──
   if (htStadiaOn) {
+    let lastLabelY = -99;
     HT_DISTS.forEach((D, i) => {
       const col   = HT_COLS[i];
       const yFeet = angleToY(-Math.atan2(eyeHt, D) * 180 / Math.PI);
@@ -1049,9 +1047,12 @@ function drawOverlay() {
       if (yFeet < 5 || yFeet > 98) return;
       out += `<line x1="12" y1="${yFeet.toFixed(1)}" x2="88" y2="${yFeet.toFixed(1)}"
         stroke="${col}" stroke-width="0.5" stroke-dasharray="3 2"/>`;
-      out += `<rect x="0.5" y="${(yFeet-3.8).toFixed(1)}" width="11" height="4.5" rx="1" fill="rgba(0,0,0,0.6)"/>`;
-      out += `<text x="6" y="${(yFeet-0.8).toFixed(1)}" font-family="Share Tech Mono,monospace"
-        font-size="3" text-anchor="middle" fill="${col}">${D}m</text>`;
+      if (Math.abs(yFeet - lastLabelY) >= 4.6) {
+        lastLabelY = yFeet;
+        out += `<rect x="0.5" y="${(yFeet-3.8).toFixed(1)}" width="11" height="4.5" rx="1" fill="rgba(0,0,0,0.6)"/>`;
+        out += `<text x="6" y="${(yFeet-0.8).toFixed(1)}" font-family="Share Tech Mono,monospace"
+          font-size="3" text-anchor="middle" fill="${col}">${D}m</text>`;
+      }
       if (yHead > 5 && yHead < 95) {
         out += `<line x1="90" y1="${yHead.toFixed(1)}" x2="90" y2="${yFeet.toFixed(1)}"
           stroke="${col}" stroke-width="0.4" opacity="0.6"/>`;
