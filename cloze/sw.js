@@ -1,5 +1,5 @@
 // Cloze: works offline once opened. Bump the version when the app or decks change.
-const V = 10, C = "cloze-v" + V;
+const V = 11, C = "cloze-v" + V;
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon.svg", "data/pol.json", "data/cym.json", "data/deu.json", "data/nob.json"];
 // "reload" skips the browser's own cache, which could still hold the previous version for some minutes
 self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
