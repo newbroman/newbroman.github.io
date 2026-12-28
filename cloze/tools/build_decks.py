@@ -40,7 +40,7 @@ def load(tsv, lang=None):
         for line in f:
             p = line.rstrip("\n").split("\t")
             if len(p) >= 3 and (lang is None or p[1] == lang):
-                out[int(p[0])] = p[2]
+                out[int(p[0])] = p[2].replace("\u200b", "")     # stray zero-width spaces
     return out
 
 
@@ -114,7 +114,10 @@ def finish(code, items, old, **extra):
 
 
 def build(src: Path, code: str, eng: dict, old: dict | None):
+    from cefr_pl import proper_nouns
     sents, en_of = linked(src, code, eng)
+    # a name makes a poor gap. Only Norwegian: German capitalises every noun, Welsh has too few sentences to tell
+    prop = proper_nouns(sents.values(), None) if code == "nob" else set()
     old_items = old["items"] if old else []
     old_ids = {it[5] for it in old_items}
     band = lambda n: next((i for i, ((_, hi), _) in enumerate(BANDS) if n <= hi), len(BANDS) - 1)
@@ -133,7 +136,7 @@ def build(src: Path, code: str, eng: dict, old: dict | None):
     for s, en, sid, t in cand:
         if sum(w in NAMES for w in t) > 1 or any(w not in rank and w not in NAMES and len(w) > 1 for w in t):
             continue
-        pools[band(len(t))].append((s, en, sid, t, gap_words(s, rank.get)))
+        pools[band(len(t))].append((s, en, sid, t, gap_words(s, lambda w: None if w in prop else rank.get(w))))
     for p in pools:
         p.sort(key=lambda x: (x[2] * 2654435761) % 2**32)     # a fixed shuffle, so difficulty is mixed
     kept = [(band(len(toks(it[0]))), it) for it in old_items]
@@ -143,7 +146,8 @@ def build(src: Path, code: str, eng: dict, old: dict | None):
 
 # Polish uses absolute CEFR levels (cefr_pl.py): sentences per level in the deck
 POL_QUOTA = [3000, 4500, 5000, 4500, 3000]
-POL_BAD = {"ziri", "rima", "skura", "yanni", "mennad", "baya", "sami", "layla", "taninna", "nuja", "sharif"}
+POL_BAD = {"ziri", "rima", "skura", "yanni", "mennad", "baya", "sami", "layla", "taninna", "nuja", "sharif",
+           "czarnuch", "czarnuchem"}   # and a slur
 
 
 def build_pol(src: Path, eng: dict, old: dict | None):

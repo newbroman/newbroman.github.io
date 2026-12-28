@@ -358,7 +358,7 @@ function speak(text, rate = 0.92) {
 
 /* Three wrong answers that look plausible: words of similar commonness and length. */
 function distractors(word) {
-  const lw = word.toLowerCase(), r = deck.rankOf.get(lw) ?? deck.words.length / 2, pool = [];
+  const lw = word.toLowerCase().replace(/’/g, "'"), r = deck.rankOf.get(lw) ?? deck.words.length >> 1, pool = [];   // the word list has straight apostrophes
   for (let span = 60; pool.length < 3 && span < 4000; span *= 2) {
     pool.length = 0;
     for (let i = Math.max(0, r - span); i < Math.min(deck.words.length, r + span); i++) {
