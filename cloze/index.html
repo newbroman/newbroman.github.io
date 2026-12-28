@@ -230,6 +230,16 @@ function eligible(i) {   // not known, and passes the favourites / level filters
   if (f.lvl !== "all") { const L = LEVELS.indexOf(f.lvl), l = deck.lv[i]; if (f.up ? l > L : l !== L) return false; }
   return true;
 }
+/* Updates: looked for at every round and whenever the page comes back into view (Dune keeps it open for days).
+   Once a new version is in place, the next round starts on it. */
+let newer = false, swReg = null;
+function lookForUpdate() { if (swReg) swReg.update().catch(() => {}); }
+if ("serviceWorker" in navigator) {
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => { newer = true; });
+  navigator.serviceWorker.register("sw.js").then(r => { swReg = r; }).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) lookForUpdate(); });
+}
+
 /* A round: cfg.fresh new sentences and the rest reviews (longest overdue first), shuffled together.
    If one side runs short the other fills the round. */
 function buildRound() {
@@ -373,6 +383,8 @@ function distractors(word) {
 }
 
 function startRound(opening) {
+  if (newer && !opening) return location.reload();
+  lookForUpdate();
   round = buildRound(); pos = 0; roundRight = 0;
   if (!round.length) return renderDone(true);
   next(opening === true && !cfg.listen);   // no surprise speech when the page opens
@@ -952,7 +964,6 @@ $("mSpeak").hidden = !SR;
 $("mChoice").classList.toggle("on", cfg.mode === "choice"); $("mType").classList.toggle("on", cfg.mode === "type"); $("mSpeak").classList.toggle("on", cfg.mode === "speak"); $("mListen").classList.toggle("on", cfg.listen);
 speechSynthesis?.getVoices?.();
 open();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
 </html>
