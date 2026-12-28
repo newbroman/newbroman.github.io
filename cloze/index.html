@@ -303,11 +303,11 @@ function buildLevels(d) {
   }
   d.form = (w, atStart) => { const lw = w.toLowerCase(); return (cap.get(lw) || 0) > (low.get(lw) || 0) ? lw[0].toUpperCase() + lw.slice(1) : atStart ? lw : w; };
 }
-/* User's level: the highest band where they know (right twice in a row, or marked known) ≥60% of at least 5 cards seen there. */
+/* User's level: the highest band where they know (right twice in a row, or marked known) ≥60% of at least 5 cards tested there. */
 function estLevel(p, d) {
   const seen = [0, 0, 0, 0, 0], got = [0, 0, 0, 0, 0], k = p.k || {};
   for (let i = 0; i < d.items.length; i++) {
-    const id = d.items[i][5], l = d.lv[i]; if (!p.c[id] && !k[id]) continue;
+    const id = d.items[i][5], l = d.lv[i]; if (!k[id] && (!p.c[id] || p.c[id][0] === 1)) continue;   // right once, not tested again yet: no evidence
     seen[l]++; if (k[id] || (p.c[id] && p.c[id][0] >= 2)) got[l]++;
   }
   let r = null; for (let l = 0; l < 5; l++) if (seen[l] >= 5 && got[l] / seen[l] >= .6) r = LEVELS[l];
