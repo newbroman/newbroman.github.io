@@ -31,6 +31,10 @@
   main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 6px; max-width: 640px; width: 100%; margin: 0 auto; overflow-y: auto; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 12px; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
   .level { font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .hear { width: 100%; min-height: 4.4em; background: none; border: 1px dashed var(--line); border-radius: 12px; color: var(--sand); font-size: 16px; line-height: 1.5; flex: none; }
+  .hear small { display: block; color: var(--dim); font-size: 12px; }
+  .peek { align-self: center; margin-top: 4px; background: none; border: 0; color: var(--dim); font-size: 12px; min-height: 40px; padding: 0 12px; text-decoration: underline; }
+  [hidden] { display: none !important; }
   .sent { font-size: 20px; line-height: 1.4; min-height: 2.6em; word-wrap: break-word; flex: none; }
   .gap { display: inline-block; min-width: 3.2em; border-bottom: 2px solid var(--sand); color: var(--sand); text-align: center; padding: 0 2px; }
   .gap.good { color: var(--good); border-color: var(--good); }
@@ -129,13 +133,14 @@ const DAY = 864e5, ROUND = 10;
 const STEP_GAP = [0, 1, 10, 30, 180].map(d => d * DAY);
 const LS = { get(k, d) { try { const v = localStorage.getItem("cloze." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
              set(k, v) { try { localStorage.setItem("cloze." + k, JSON.stringify(v)); } catch {} } };
-const cfg = Object.assign({ lang: "pol", mode: "choice", listen: false, showEn: true, hfEn: true, hfPause: "normal" }, LS.get("cfg", {}));
-const prog = LS.get("progress", {});      // { lang: { c: { id: [level, due] }, n: nextNewIndex } }
+const cfg = Object.assign({ how: 1, lang: "pol", mode: "choice", listen: false, showSent: false, showEn: false, fresh: 5, hfEn: true, hfPause: "normal" }, LS.get("cfg", {}));
+if (!LS.get("cfg", {}).how) cfg.showEn = false;   // saved before the phrase and English could both be hidden: start that way once
+const prog = LS.get("progress", {});      // { lang: { ids: 1, c: { tatoebaId: [level, due] }, k: known, f: favourites, s: speaking scores } }
 const days = LS.get("days", {});          // { "2026-10-31": points }
 const decks = {};
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, micDenied = false, spoken = false, bestNow = null;
-let deck = null, queue = [], round = [], pos = 0, roundRight = 0, card = null, answered = false;
+let deck = null, round = [], pos = 0, roundRight = 0, card = null, answered = false;
 
 const today = () => new Date().toISOString().slice(0, 10);
 function streak() {
@@ -144,7 +149,8 @@ function streak() {
   while (days[d.toISOString().slice(0, 10)]) { s++; d.setDate(d.getDate() - 1); }
   return s;
 }
-const P = () => (prog[cfg.lang] ||= { c: {}, n: 0 });
+const P = () => (prog[cfg.lang] ||= { ids: 1, c: {} });
+const idOf = i => deck.items[i][5];       // cards are deck positions on screen, Tatoeba ids in saved progress
 
 /* Letters a learner may leave off: Polish ą ć ę ł ń ó ś ź ż, Welsh â ŵ ŷ…, German ä ö ü ß, Norwegian æ ø å. */
 function plain(s) {
@@ -196,45 +202,65 @@ async function loadDeck(code) {
   const d = await r.json();
   // words indexed by rank, for picking believable wrong answers
   d.rankOf = new Map(d.words.map((w, i) => [w, i]));
-  migrate(code, d);
+  await migrate(code, d);
   buildLevels(d);
   return (decks[code] = d);
 }
 
-/* A rebuilt deck lists the old deck's sentence ids; progress on sentences that are still in it moves across. */
-function migrate(code, d) {
+/* Progress used to be saved by position in the deck; now it's by sentence id, so decks can grow freely.
+   legacy.json lists the ids of every deck from before the change, by language and deck version. */
+async function migrate(code, d) {
   const p = prog[code];
-  if (!p) { if (d.v) prog[code] = { c: {}, n: 0, v: d.v }; return; }
-  if (!d.v || p.v === d.v) return;
-  if (d.old) {
-    const at = new Map(d.items.map((it, i) => [it[5], i]));
-    const move = o => { const n = {}; for (const [k, v] of Object.entries(o || {})) { const j = at.get(d.old[k]); if (j != null) n[j] = v; } return n; };
-    p.c = move(p.c); if (p.k) p.k = move(p.k); if (p.f) p.f = move(p.f);
-  } else { p.c = {}; delete p.k; delete p.f; }
-  p.n = 0; p.v = d.v;
+  if (!p || p.ids) return;
+  const r = await fetch("data/legacy.json");
+  if (!r.ok) throw new Error("legacy.json " + r.status);
+  const was = (await r.json())[code][p.v || 1] || [], here = new Set(d.items.map(it => it[5]));
+  const move = o => { const n = {}; for (const [k, v] of Object.entries(o || {})) if (here.has(was[k])) n[was[k]] = v; return n; };
+  for (const k of ["c", "k", "f", "s"]) if (p[k]) p[k] = move(p[k]);
+  p.c ||= {}; delete p.n; delete p.v; p.ids = 1;
   LS.set("progress", prog);
 }
 
-/* Due reviews first (oldest due first), then new cards in deck order (easy → hard). */
 const F = () => ((cfg.f ||= {})[cfg.lang] ||= { lvl: "all", up: true, fav: false });
 const filtered = () => F().fav || F().lvl !== "all";
 function eligible(i) {   // not known, and passes the favourites / level filters
-  const p = P(), f = F();
-  if (p.k && p.k[i]) return false;
-  if (f.fav && !(p.f && p.f[i])) return false;
+  const p = P(), f = F(), id = idOf(i);
+  if (p.k && p.k[id]) return false;
+  if (f.fav && !(p.f && p.f[id])) return false;
   if (f.lvl !== "all") { const L = LEVELS.indexOf(f.lvl), l = deck.lv[i]; if (f.up ? l > L : l !== L) return false; }
   return true;
 }
-function buildQueue() {
-  const p = P(), now = Date.now(), f = F();
-  if (f.fav) {   // starred cards only: due and new first, then the rest by soonest due
-    return Object.keys(p.f || {}).map(Number).filter(eligible).sort((a, b) => ((p.c[a] || [0, 0])[1]) - ((p.c[b] || [0, 0])[1]));
+/* A round: cfg.fresh new sentences and the rest reviews (longest overdue first), shuffled together.
+   If one side runs short the other fills the round. */
+function buildRound() {
+  const p = P(), now = Date.now(), all = deck.items.map((_, i) => i).filter(eligible);
+  if (F().fav) {   // starred cards only: due and new first, then the rest by soonest due
+    return all.sort((a, b) => (p.c[idOf(a)] || [0, 0])[1] - (p.c[idOf(b)] || [0, 0])[1]).slice(0, ROUND);
   }
-  const due = Object.entries(p.c).filter(([id, v]) => v[1] <= now && eligible(+id))
-    .sort((a, b) => a[1][1] - b[1][1]).map(([id]) => +id);
-  const fresh = [];
-  for (let i = filtered() ? 0 : p.n; i < deck.items.length && fresh.length < ROUND; i++) if (!(i in p.c) && eligible(i)) fresh.push(i);
-  return due.concat(fresh);
+  const due = all.filter(i => idOf(i) in p.c && p.c[idOf(i)][1] <= now).sort((a, b) => p.c[idOf(a)][1] - p.c[idOf(b)][1]);
+  const fresh = pickFresh(all.filter(i => !(idOf(i) in p.c)), ROUND - Math.min(due.length, ROUND - cfg.fresh));
+  return shuffle(due.slice(0, ROUND - fresh.length).concat(fresh));
+}
+/* New sentences: drawn at random around the learner's level (or evenly from the level filter),
+   passing over gap words met lately so the same word doesn't keep coming up. */
+function pickFresh(pool, n) {
+  const by = LEVELS.map(() => []), out = [], at = filtered() ? null : LEVELS.indexOf(lvNow());
+  const recent = LS.get("recent", {}), words = recent[cfg.lang] || [];
+  for (const i of pool) by[deck.lv[i]].push(i);
+  while (out.length < n && out.length < pool.length) {
+    let bin;
+    if (at == null) { let k = Math.floor(Math.random() * by.reduce((a, b) => a + b.length, 0)); bin = by.find(b => (k -= b.length) < 0); }
+    else {
+      const x = Math.random(), want = Math.max(0, Math.min(4, x < .1 ? at - 1 : x < .55 ? at : at + 1));
+      bin = by.map((b, l) => [Math.abs(l - want), b]).filter(b => b[1].length).sort((a, b) => a[0] - b[0])[0][1];
+    }
+    let j = 0;
+    for (let t = 0; t < 12; t++) { j = Math.floor(Math.random() * bin.length); if (!words.includes(deck.items[bin[j]][3].toLowerCase())) break; }
+    const i = bin.splice(j, 1)[0];
+    out.push(i); words.push(deck.items[i][3].toLowerCase());
+  }
+  recent[cfg.lang] = words.slice(-100); LS.set("recent", recent);
+  return out;
 }
 
 /* Known cards count as mastered and seen, and are never due. */
@@ -277,11 +303,11 @@ function buildLevels(d) {
   }
   d.form = (w, atStart) => { const lw = w.toLowerCase(); return (cap.get(lw) || 0) > (low.get(lw) || 0) ? lw[0].toUpperCase() + lw.slice(1) : atStart ? lw : w; };
 }
-/* User's level: the highest band where they know (right twice in a row, or marked known) ≥60% of at least 5 cards seen there. */
+/* User's level: the highest band where they know (right twice in a row, or marked known) ≥60% of at least 5 cards tested there. */
 function estLevel(p, d) {
   const seen = [0, 0, 0, 0, 0], got = [0, 0, 0, 0, 0], k = p.k || {};
-  for (const id of new Set([...Object.keys(p.c), ...Object.keys(k)])) {
-    const l = d.lv[id]; if (l == null) continue;
+  for (let i = 0; i < d.items.length; i++) {
+    const id = d.items[i][5], l = d.lv[i]; if (!k[id] && (!p.c[id] || p.c[id][0] === 1)) continue;   // right once, not tested again yet: no evidence
     seen[l]++; if (k[id] || (p.c[id] && p.c[id][0] >= 2)) got[l]++;
   }
   let r = null; for (let l = 0; l < 5; l++) if (seen[l] >= 5 && got[l] / seen[l] >= .6) r = LEVELS[l];
@@ -332,7 +358,7 @@ function speak(text, rate = 0.92) {
 
 /* Three wrong answers that look plausible: words of similar commonness and length. */
 function distractors(word) {
-  const lw = word.toLowerCase(), r = deck.rankOf.get(lw) ?? deck.words.length / 2, pool = [];
+  const lw = word.toLowerCase().replace(/’/g, "'"), r = deck.rankOf.get(lw) ?? deck.words.length >> 1, pool = [];   // the word list has straight apostrophes
   for (let span = 60; pool.length < 3 && span < 4000; span *= 2) {
     pool.length = 0;
     for (let i = Math.max(0, r - span); i < Math.min(deck.words.length, r + span); i++) {
@@ -346,25 +372,26 @@ function distractors(word) {
   return pick.map(w => cap ? w[0].toUpperCase() + w.slice(1) : w);
 }
 
-function startRound() {
-  queue = buildQueue();
-  round = queue.slice(0, ROUND); pos = 0; roundRight = 0;
+function startRound(opening) {
+  round = buildRound(); pos = 0; roundRight = 0;
   if (!round.length) return renderDone(true);
-  next();
+  next(opening === true && !cfg.listen);   // no surprise speech when the page opens
 }
 
 function next(quiet) {
   answered = false;
-  while (pos < round.length && P().k && P().k[round[pos]]) pos++;   // known meanwhile (e.g. a retry of a card marked known)
+  while (pos < round.length && P().k && P().k[idOf(round[pos])]) pos++;   // known meanwhile (e.g. a retry of a card marked known)
   if (pos >= round.length) return renderDone(false);
   card = round[pos];
   const [sent, en, start, word] = deck.items[card];
-  const level = (P().c[card] || [0])[0];
+  const level = (P().c[idOf(card)] || [0])[0];
   $("prog").style.width = (pos / round.length * 100) + "%";
   const before = esc(sent.slice(0, start)), after = esc(sent.slice(start + word.length));
   let body = `<div class="card">
     <div class="level"><span>${level ? "Review · " + level * 25 + "% mastered" : "New"}<span class="badge" id="lvbadge" title="Estimated level (CEFR)">${LEVELS[deck.lv[card]]}</span></span><span>${pos + 1} / ${round.length}</span></div>
-    <div class="sent">${cfg.mode === "speak" ? esc(sent) : before + '<span class="gap" id="gap">' + "&nbsp;".repeat(Math.max(4, word.length)) + "</span>" + after}</div>
+    <button class="hear" id="hear" type="button" ${cfg.showSent ? "hidden" : ""}>🔊 Tap to hear it<small>${cfg.mode === "speak" ? "then say it back" : cfg.mode === "type" ? "then type the missing word" : "then choose the missing word"}</small></button>
+    <button class="peek" id="peek" type="button" ${cfg.showSent ? "hidden" : ""}>show the phrase</button>
+    <div class="sent" id="sent" ${cfg.showSent ? "" : "hidden"}>${cfg.mode === "speak" ? esc(sent) : before + '<span class="gap" id="gap">' + "&nbsp;".repeat(Math.max(4, word.length)) + "</span>" + after}</div>
     <div class="en ${cfg.showEn ? "" : "hidden"}" id="en" title="Tap to show">${esc(en)}</div>`;
   if (cfg.mode === "speak") {
     // no gap-filling: hear/see the sentence, say it, get scored
@@ -385,7 +412,8 @@ function next(quiet) {
   $("main").innerHTML = body;
   $("en").onclick = () => $("en").classList.remove("hidden");
   $("toggleEn").onclick = () => { cfg.showEn = !cfg.showEn; LS.set("cfg", cfg); $("en").classList.toggle("hidden", !cfg.showEn); $("toggleEn").classList.toggle("off", !cfg.showEn); };
-  $("say").onclick = () => speak(sent);
+  $("say").onclick = $("hear").onclick = () => speak(sent);
+  $("peek").onclick = showSent;
   $("slow").onclick = () => speak(sent, 0.6);
   $("fav").onclick = toggleFav; $("known").onclick = toggleKnown; paintMarks();
   stopRec(); spoken = false; bestNow = null;
@@ -402,12 +430,14 @@ function next(quiet) {
     $("check").onclick = () => answered ? (pos++, next()) : answer(inp.value, null);
     $("hint").onclick = () => { inp.value = word.slice(0, Math.min(word.length - 1, inp.value.length + 1)); inp.focus(); };
   }
-  if (cfg.listen && !quiet) speak(sent);
+  if ((cfg.listen || !cfg.showSent) && !quiet) speak(sent);
 }
+function showSent() { $("hear").hidden = $("peek").hidden = true; $("sent").hidden = false; }
+function showBoth() { showSent(); $("en").classList.remove("hidden"); }
 
 function answer(given, btn) {
   if (answered) return;
-  answered = true;
+  answered = true; showBoth();
   const [sent, , , word] = deck.items[card];
   const exact = given.trim().toLowerCase() === word.toLowerCase();
   const right = exact || (cfg.mode === "type" && given.trim() && plain(given) === plain(word));
@@ -422,24 +452,23 @@ function answer(given, btn) {
   }
   if (btn) btn.classList.add(right ? "good" : "bad");
   document.querySelectorAll(".choices button").forEach(b => { if (b.dataset.w === word) b.classList.add("good"); b.disabled = true; });
-  record(right, (cfg.mode === "type" ? 8 : 4) + (cfg.listen ? 2 : 0));
+  record(right, (cfg.mode === "type" ? 8 : 4) + (cfg.listen || !cfg.showSent ? 2 : 0));
   speak(sent);
   renderStats();
   afterAnswer();
 }
-/* Spaced repetition: right → next mastery step and a longer gap; wrong → back to the start, seen again this round. */
+/* Spaced repetition: right → next mastery step and a longer gap; wrong → back to the start, seen again this round and due in an hour. */
 function record(right, pts) {
-  const p = P(), cur = p.c[card] || [0, 0];
+  const p = P(), id = idOf(card), cur = p.c[id] || [0, 0];
   if (right) {
     const lvl = Math.min(4, cur[0] + 1);
-    p.c[card] = [lvl, Date.now() + STEP_GAP[lvl]];
+    p.c[id] = [lvl, Date.now() + STEP_GAP[lvl]];
     days[today()] = (days[today()] || 0) + pts;
     roundRight++;
   } else {
-    p.c[card] = [0, Date.now()];
+    p.c[id] = [0, Date.now() + 36e5];
     if (round.length < ROUND * 2) round.push(card);   // try it again before the round ends
   }
-  if (card >= p.n) { while (p.n in p.c) p.n++; }
   LS.set("progress", prog); LS.set("days", days);
 }
 function afterAnswer() {
@@ -451,7 +480,7 @@ function afterAnswer() {
 }
 /* Show the answer without marking it right or wrong (used when a card is marked known before answering). */
 function reveal() {
-  answered = true;
+  answered = true; showBoth();
   const word = deck.items[card][3], g = $("gap"); g.textContent = word; g.classList.add("good");
   document.querySelectorAll(".choices button").forEach(b => { if (b.dataset.w === word) b.classList.add("good"); b.disabled = true; });
   const inp = $("answer"); if (inp) inp.value = word;
@@ -465,7 +494,7 @@ function toast(t) {
   e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { e.hidden = true; }, 2600);
 }
 function paintMarks() {
-  const p = P(), f = !!(p.f && p.f[card]), k = !!(p.k && p.k[card]);
+  const p = P(), id = idOf(card), f = !!(p.f && p.f[id]), k = !!(p.k && p.k[id]);
   const fb = $("fav"), kb = $("known"); if (!fb) return;
   fb.textContent = f ? "★" : "☆"; fb.classList.toggle("on", f);
   fb.title = f ? "Remove from favourites" : "Add to favourites"; fb.setAttribute("aria-label", fb.title);
@@ -473,15 +502,15 @@ function paintMarks() {
   kb.title = k ? "Undo: not known" : "Known: don't show this card again"; kb.setAttribute("aria-label", kb.title);
 }
 function toggleFav() {
-  const p = P(); p.f ||= {};
-  if (p.f[card]) { delete p.f[card]; toast("Removed from favourites"); } else { p.f[card] = 1; toast("★ Added to favourites"); }
+  const p = P(), id = idOf(card); p.f ||= {};
+  if (p.f[id]) { delete p.f[id]; toast("Removed from favourites"); } else { p.f[id] = 1; toast("★ Added to favourites"); }
   LS.set("progress", prog); paintMarks();
 }
 function toggleKnown() {
-  const p = P(); p.k ||= {};
-  if (p.k[card]) { delete p.k[card]; toast("Undone – this card will come back"); }
+  const p = P(), id = idOf(card); p.k ||= {};
+  if (p.k[id]) { delete p.k[id]; toast("Undone – this card will come back"); }
   else {
-    p.k[card] = 1; toast("✓ Known – won't be asked again. Tap ↩ to undo");
+    p.k[id] = 1; toast("✓ Known – won't be asked again. Tap ↩ to undo");
     if (!answered && cfg.mode !== "speak") reveal();
   }
   LS.set("progress", prog); paintMarks(); renderStats();
@@ -551,6 +580,13 @@ function openSettings() {
   const f = F(), ai = AI(), p = P(); let dirty = false;
   const nFav = Object.keys(p.f || {}).length, nKnown = Object.keys(p.k || {}).length;
   const sh = openSheet("Settings · " + (deck ? deck.name : ""), `
+    <h4>How you learn</h4>
+    <div class="chips"><button class="chip" type="button" data-sent="0">Phrase hidden, heard only</button><button class="chip" type="button" data-sent="1">Phrase shown</button></div>
+    <div class="chips" style="margin-top:6px"><button class="chip" type="button" data-en="0">English hidden</button><button class="chip" type="button" data-en="1">English shown</button></div>
+    <p class="dim">Anything hidden appears once you've answered, or when you tap it. Choice, Type and 🎤 at the top set how you answer.</p>
+    <h4>New phrases in each round of ${ROUND}</h4>
+    <div class="chips">${[2, 5, 8, 10].map(n => `<button class="chip" type="button" data-fresh="${n}">${n}</button>`).join("")}</div>
+    <p class="dim">The rest are phrases due for review. More new ones means a longer review list later.</p>
     <h4>Practise</h4>
     <div class="chips" id="fchips"><button class="chip" type="button" data-fav="0">All cards</button><button class="chip" type="button" data-fav="1">★ Favourites (${nFav})</button></div>
     <h4>Level (estimated CEFR)</h4>
@@ -572,6 +608,9 @@ function openSettings() {
     sh.querySelectorAll("[data-fav]").forEach(b => b.classList.toggle("on", (b.dataset.fav === "1") === f.fav));
     sh.querySelectorAll("[data-l]").forEach(b => b.classList.toggle("on", b.dataset.l === f.lvl));
     sh.querySelectorAll("[data-up]").forEach(b => b.classList.toggle("on", (b.dataset.up === "1") === f.up));
+    sh.querySelectorAll("[data-sent]").forEach(b => b.classList.toggle("on", (b.dataset.sent === "1") === cfg.showSent));
+    sh.querySelectorAll("[data-en]").forEach(b => b.classList.toggle("on", (b.dataset.en === "1") === cfg.showEn));
+    sh.querySelectorAll("[data-fresh]").forEach(b => b.classList.toggle("on", +b.dataset.fresh === cfg.fresh));
     $("mchips").style.display = f.lvl === "all" ? "none" : "";
     $("hfen").classList.toggle("on", cfg.hfEn !== false);
     sh.querySelectorAll("[data-hp]").forEach(b => b.classList.toggle("on", b.dataset.hp === (cfg.hfPause || "normal")));
@@ -579,6 +618,9 @@ function openSettings() {
   $("hfen").onclick = () => { cfg.hfEn = cfg.hfEn === false; LS.set("cfg", cfg); paint(); };
   sh.querySelectorAll("[data-hp]").forEach(b => b.onclick = () => { cfg.hfPause = b.dataset.hp; LS.set("cfg", cfg); paint(); });
   const save = () => { LS.set("cfg", cfg); dirty = true; paint(); };
+  sh.querySelectorAll("[data-sent]").forEach(b => b.onclick = () => { cfg.showSent = b.dataset.sent === "1"; save(); });
+  sh.querySelectorAll("[data-en]").forEach(b => b.onclick = () => { cfg.showEn = b.dataset.en === "1"; save(); });
+  sh.querySelectorAll("[data-fresh]").forEach(b => b.onclick = () => { cfg.fresh = +b.dataset.fresh; save(); });
   sh.querySelectorAll("[data-fav]").forEach(b => b.onclick = () => { f.fav = b.dataset.fav === "1"; save(); });
   sh.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { f.lvl = b.dataset.l; save(); });
   sh.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { f.up = b.dataset.up === "1"; save(); });
@@ -653,15 +695,15 @@ function startSay() {
 }
 
 function showScore(res) {
-  const p = P(); p.s ||= {};
-  const prev = p.s[card];
+  const p = P(), id = idOf(card); p.s ||= {}; showBoth();
+  const prev = p.s[id];
   if (bestNow == null || res.score > bestNow) bestNow = res.score;
-  if (prev == null || res.score > prev) { p.s[card] = res.score; LS.set("progress", prog); }
+  if (prev == null || res.score > prev) { p.s[id] = res.score; LS.set("progress", prog); }
   if (!spoken && res.score >= 70) {
     spoken = true; days[today()] = (days[today()] || 0) + 3; LS.set("days", days);
     if (cfg.mode === "speak") roundRight++;
   }
-  const best = p.s[card];
+  const best = p.s[id];
   const html = marksHtml(res);
   $("speakbox").innerHTML = `<div class="score" id="score">${res.score}% · ${speakLabel(res.score)} <small>best ${best}%</small></div>` +
     `<div class="tw" id="tw">${html}</div><div class="said" id="said">You said: ${esc(res.said || "…")}</div>`;
@@ -739,7 +781,7 @@ function hfNote() {
     : "Say the whole sentence. Or say “skip”, “repeat” or “stop”.";
 }
 function hfRender() {
-  const [sent, en] = deck.items[card], level = (P().c[card] || [0])[0];
+  const [sent, en] = deck.items[card], level = (P().c[idOf(card)] || [0])[0];
   $("prog").style.width = (pos / round.length * 100) + "%";
   $("main").innerHTML = `<div class="card hf">
     <div class="level"><span>🎧 Hands-free · ${level ? "Review · " + level * 25 + "%" : "New"}<span class="badge">${LEVELS[deck.lv[card]]}</span></span><span>${pos + 1} / ${round.length}</span></div>
@@ -782,7 +824,7 @@ async function hfCard(h) {
       if (err && err !== "no-speech" && err !== "aborted" && ++h.errs >= 2) {   // recognition keeps failing (offline?)
         h.lo = true; h.loWhy = err === "network" ? "Speech recognition needs an internet connection" : "Speech recognition isn't working (" + err + ")"; hfNote(); continue;
       }
-      record(false); pos++; renderStats();
+      pos++;   // silence isn't a wrong answer: progress stays as it was
       hfReveal(); hfSt("Didn't hear anything", "bad");
       await hfSay(h, sent, V, 0.6);
       await hfSleep(h, hfGap(900));
@@ -791,8 +833,8 @@ async function hfCard(h) {
     h.errs = 0;
     let best = null;
     for (const a of alts) { const sc = scoreSpeech(sent, a); if (!best || sc.score > best.score) best = sc; }
-    const right = best.score >= 70, p = P();
-    p.s ||= {}; if (p.s[card] == null || best.score > p.s[card]) p.s[card] = best.score;
+    const right = best.score >= 70, p = P(), id = idOf(card);
+    p.s ||= {}; if (p.s[id] == null || best.score > p.s[id]) p.s[id] = best.score;
     record(right, 8); pos++; renderStats();
     hfReveal();
     hfSt((right ? "✓ " : "✗ ") + best.score + "% · " + speakLabel(best.score), right ? "good" : "bad");
@@ -807,7 +849,7 @@ async function hfCard(h) {
 async function hfLoop(h) {
   while (hf === h) {
     try {
-      while (pos < round.length && P().k && P().k[round[pos]]) pos++;
+      while (pos < round.length && P().k && P().k[idOf(round[pos])]) pos++;
       if (pos >= round.length) {
         if (h.n) {
           $("main").innerHTML = `<div class="card hf"><div class="hfst" id="hfst"></div><button class="hfstop" id="hfstop" type="button" style="margin-top:auto">■ Stop</button></div>`;
@@ -816,7 +858,7 @@ async function hfLoop(h) {
           if (!h.lo) await hfSay(h, `Round done. ${roundRight} out of ${round.length}.`, "en-GB", 1);
           await hfSleep(h, hfGap(1200));
         }
-        queue = buildQueue(); round = queue.slice(0, ROUND); pos = 0; roundRight = 0;
+        round = buildRound(); pos = 0; roundRight = 0;
         if (!round.length) { hfStop(); renderDone(true); return; }
       }
       card = round[pos];
@@ -867,13 +909,13 @@ document.addEventListener("visibilitychange", () => {
 function renderDone(empty) {
   $("prog").style.width = "100%";
   const c = counts(), f = F();
-  const why = !empty ? "" : f.fav && !Object.keys(P().f || {}).filter(eligible).length ? "No starred cards yet – tap ☆ on a card to add it, or switch the filter off in ⚙."
+  const why = !empty ? "" : f.fav ? "No starred cards yet – tap ☆ on a card to add it, or switch the filter off in ⚙."
     : filtered() ? "Nothing to practise with the current filter (⚙). Try another level or turn it off." : "Nothing to review in " + deck.name + " right now, and no new sentences left.";
   $("main").innerHTML = `<div class="card done">
     <h2>${empty ? (filtered() ? "Nothing here" : "All caught up") : "Round done: " + roundRight + " of " + round.length}</h2>
     <p class="en">${empty ? why : c.due + " to review · " + c.mastered + " mastered"}</p>
     <button class="btn" id="again" type="button">${empty ? (filtered() ? "Change filter" : "Back") : "Another round"}</button></div>`;
-  $("again").onclick = empty && filtered() ? openSettings : startRound;
+  $("again").onclick = empty && filtered() ? openSettings : () => startRound();
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -898,7 +940,7 @@ async function open() {
   $("main").innerHTML = '<div class="card"><div class="sent">Loading…</div></div>';
   try { deck = await loadDeck(cfg.lang); }
   catch { $("main").innerHTML = '<div class="card"><div class="sent">Couldn\'t load the sentences – check the connection.</div></div>'; return; }
-  renderStats(); startRound();
+  renderStats(); startRound(true);
 }
 
 // A link like …/cloze/#lang=cym opens straight into that language (Dune's Learn hub uses this).

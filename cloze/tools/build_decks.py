@@ -4,23 +4,26 @@
   python3 build_decks.py TATOEBA_DIR [lang ...]
 
 TATOEBA_DIR holds the unpacked per-language exports from downloads.tatoeba.org/exports/per_language/:
-<lang>_sentences.tsv, <lang>-eng_links.tsv and eng_sentences.tsv.
+<lang>_sentences.tsv, <lang>-eng_links.tsv and eng_sentences.tsv. Polish also needs pl_50k.txt
+(FrequencyWords, OpenSubtitles 2018) and the simplemma package.
 
 Each item is [sentence, english, offset of the gap word, gap word, its frequency rank, tatoeba id].
-Sentences are picked to spread over lengths (mostly 5–10 words, some short ones for the start, some long
-ones for the top levels), made only of reasonably common words, and ordered easy → hard. The previous
-deck's ids go into "old" so the app can carry progress across to the new deck.
+A deck only ever grows: every sentence already in it stays, because the app saves progress by sentence id.
+New ones are spread over sentence lengths (Polish: over CEFR levels), leave out near-copies of a sentence
+already taken (the same words with another name), and use each gap word at most GAP_MAX times.
 """
 import json, math, re, sys, unicodedata
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
 META = {
     "pol": ("Polish", "pl-PL"), "deu": ("German", "de-DE"),
     "nob": ("Norwegian", "nb-NO"), "cym": ("Welsh", "cy-GB"),
 }
-COUNT = 6000
-WORDS = 4000
+COUNT = 20000
+WORDS = 12000      # a sentence qualifies if all its words are among this many commonest
+GAP_MAX = 12
+NAME_SHARE = .12   # Tom, Mary and friends: at most about one new sentence in eight
 # share of the deck per sentence length (words): a few short ones to start, most in the middle, some long
 BANDS = [((3, 4), .12), ((5, 6), .28), ((7, 8), .28), ((9, 11), .22), ((12, 16), .10)]
 WORD_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
@@ -37,11 +40,12 @@ def load(tsv, lang=None):
         for line in f:
             p = line.rstrip("\n").split("\t")
             if len(p) >= 3 and (lang is None or p[1] == lang):
-                out[int(p[0])] = p[2]
+                out[int(p[0])] = p[2].replace("\u200b", "")     # stray zero-width spaces
     return out
 
 
-def build(src: Path, code: str, eng: dict, old: dict | None):
+def linked(src: Path, code: str, eng: dict):
+    """Sentences of the language, and the English for those that have one."""
     sents = load(src / f"{code}_sentences.tsv", code)
     en_of = {}
     with open(src / f"{code}-eng_links.tsv", encoding="utf8") as f:
@@ -49,129 +53,130 @@ def build(src: Path, code: str, eng: dict, old: dict | None):
             a, b = map(int, line.split("\t")[:2])
             if a in sents and b in eng and a not in en_of:
                 en_of[a] = eng[b]
-    cand, seen = [], set()
-    for sid in sorted(en_of):           # oldest ids first: the most checked sentences win duplicates
-        s = sents[sid].strip()
-        key = s.lower()
-        if key in seen or len(s) > 95 or re.search(r"\d|[\"“”„«»()\[\]]", s):
-            continue
-        seen.add(key)
+    return sents, en_of
+
+
+def near_key(t):
+    """The same for sentences that differ only in a name, capitals or punctuation."""
+    return " ".join("@" if w in NAMES else w for w in t)
+
+
+def gap_words(s, rank_of):
+    """Words that could be the gap, rarest first: (rank, match). rank_of gives None for unusable words."""
+    out = []
+    for m in WORD_RE.finditer(s):
+        w = m.group().lower().replace("’", "'")
+        r = rank_of(w) if len(w) > 1 else None
+        if r is not None:
+            out.append((r, m))
+    return sorted(out, key=lambda x: (-x[0], x[1].start()))
+
+
+def grow(kept, pools, quotas, total):
+    """Adds sentences to the kept ones until each group has its quota, then fills up to total.
+    kept: [(group, item)]; pools: per group, [(sentence, english, id, tokens, gaps)] in order of preference."""
+    chosen = list(kept)
+    have = Counter(g for g, _ in kept)
+    keys = {near_key(toks(it[0])) for _, it in kept}
+    gaps = Counter(it[3].lower() for _, it in kept)
+    named = 0
+    pools = [iter(p) for p in pools]
+
+    def take(g, want):
+        nonlocal named
+        for s, en, sid, t, cand in pools[g]:
+            if want <= 0:
+                return
+            key, name = near_key(t), any(w in NAMES for w in t)
+            gap = next((m for _, m in cand if gaps[m.group().lower()] < GAP_MAX), None)
+            if key in keys or gap is None or (name and named >= total * NAME_SHARE):
+                continue
+            keys.add(key); gaps[gap.group().lower()] += 1; named += name
+            chosen.append((g, [s, en, gap.start(), gap.group(), 0, sid]))
+            have[g] += 1; want -= 1
+
+    for g, q in enumerate(quotas):
+        take(g, min(q - have[g], total - len(chosen)))
+    for g in sorted(range(len(quotas)), key=lambda g: -quotas[g]):   # some groups ran short: fill from the rest
+        take(g, total - len(chosen))
+    return chosen
+
+
+def finish(code, items, old, **extra):
+    freq = Counter(w for it in items for w in toks(it[0]))
+    words = [w for w, _ in freq.most_common() if w not in NAMES and len(w) > 1]
+    rank = {w: i for i, w in enumerate(words)}
+    for it in items:
+        it[4] = rank.get(it[3].lower().replace("’", "'"), len(words))
+    return {"lang": code, "name": META[code][0], "voice": META[code][1], "count": len(items),
+            "v": (old or {}).get("v", 1) + 1, "credit": "Sentences from Tatoeba (tatoeba.org), CC-BY 2.0 FR",
+            **extra, "words": words, "items": items}
+
+
+def build(src: Path, code: str, eng: dict, old: dict | None):
+    from cefr_pl import proper_nouns
+    sents, en_of = linked(src, code, eng)
+    # a name makes a poor gap. Only Norwegian: German capitalises every noun, Welsh has too few sentences to tell
+    prop = proper_nouns(sents.values(), None) if code == "nob" else set()
+    old_items = old["items"] if old else []
+    old_ids = {it[5] for it in old_items}
+    band = lambda n: next((i for i, ((_, hi), _) in enumerate(BANDS) if n <= hi), len(BANDS) - 1)
+    cand = []
+    for sid in sorted(en_of):           # oldest ids first: the most checked sentences win near-copies
+        s = unicodedata.normalize("NFC", sents[sid].strip())
         t = toks(s)
-        if len(t) < 3:
+        if sid in old_ids or not 3 <= len(t) <= 16 or len(s) > 95 or re.search(r"\d|[\"“”„«»()\[\]]", s):
             continue
-        cand.append((sid, s, en_of[sid], t))
-    freq = Counter(w for _, _, _, t in cand for w in t)
+        cand.append((s, en_of[sid], sid, t))
+    freq = Counter(w for c in cand for w in c[3])
+    freq.update(w for it in old_items for w in toks(it[0]))
     words = [w for w, _ in freq.most_common() if w not in NAMES and len(w) > 1][:WORDS]
     rank = {w: i for i, w in enumerate(words)}
-
-    items = []
-    for sid, s, en, t in cand:
-        # every word common enough (names allowed), and at most one name
+    pools = [[] for _ in BANDS]
+    for s, en, sid, t in cand:
         if sum(w in NAMES for w in t) > 1 or any(w not in rank and w not in NAMES and len(w) > 1 for w in t):
             continue
-        # the gap: the least common real word (not a name), at least 2 letters
-        best = None
-        for m in WORD_RE.finditer(unicodedata.normalize("NFC", s)):
-            w = m.group().lower().replace("’", "'")
-            if w in rank and (best is None or rank[w] > rank[best[1]]):
-                best = (m, w)
-        if not best:
-            continue
-        rs = [math.log(2 + rank.get(w, 50)) for w in t]
-        diff = max(rs) + .5 * sum(rs) / len(rs) + .12 * len(t)
-        items.append((diff, len(t), [s, en, best[0].start(), best[0].group(), rank[best[1]], sid], t))
-
-    n_names = 0
-    chosen = []
-    total = min(COUNT, len(items))
-    for (lo, hi), share in BANDS:
-        pool = sorted((x for x in items if lo <= x[1] <= hi), key=lambda x: x[0])
-        want = round(total * share)
-        got = 0
-        for x in pool:
-            if got >= want:
-                break
-            if any(w in NAMES for w in x[3]):
-                if n_names >= total * .12:     # keep Tom & Mary to about one sentence in eight
-                    continue
-                n_names += 1
-            chosen.append(x); got += 1
-    if len(chosen) < total:                 # small decks (Welsh): take whatever is left
-        have = {id(x) for x in chosen}
-        chosen += [x for x in sorted(items, key=lambda x: x[0]) if id(x) not in have][: total - len(chosen)]
-    chosen.sort(key=lambda x: (x[0], x[2][5]))
-    out = {"lang": code, "name": META[code][0], "voice": META[code][1], "count": len(chosen), "v": 2,
-           "credit": "Sentences from Tatoeba (tatoeba.org), CC-BY 2.0 FR",
-           "words": words, "items": [x[2] for x in chosen]}
-    if old:
-        out["old"] = [it[5] for it in old["items"]]
-    return out
+        pools[band(len(t))].append((s, en, sid, t, gap_words(s, lambda w: None if w in prop else rank.get(w))))
+    for p in pools:
+        p.sort(key=lambda x: (x[2] * 2654435761) % 2**32)     # a fixed shuffle, so difficulty is mixed
+    kept = [(band(len(toks(it[0]))), it) for it in old_items]
+    chosen = grow(kept, pools, [round(COUNT * share) for _, share in BANDS], COUNT)
+    return finish(code, [it for _, it in chosen], old)
 
 
 # Polish uses absolute CEFR levels (cefr_pl.py): sentences per level in the deck
-POL_QUOTA = [900, 1100, 1400, 1600, 1000]
-POL_BAD = {"ziri", "rima", "skura", "yanni", "mennad", "baya", "sami", "layla", "taninna", "nuja", "sharif"}
+POL_QUOTA = [3000, 4500, 5000, 4500, 3000]
+POL_BAD = {"ziri", "rima", "skura", "yanni", "mennad", "baya", "sami", "layla", "taninna", "nuja", "sharif",
+           "czarnuch", "czarnuchem"}   # and a slur
 
 
 def build_pol(src: Path, eng: dict, old: dict | None):
-    """Polish deck on true levels: up to 25 words, wide vocabulary, each sentence tagged A1–C1 by
-    cefr_pl. Sentences from the previous deck are preferred within a level so progress carries over."""
+    """Polish deck on true levels: up to 25 words, wide vocabulary, each sentence tagged A1–C1 by cefr_pl."""
     from cefr_pl import Scorer, proper_nouns
-    sents = load(src / "pol_sentences.tsv", "pol")
-    en_of = {}
-    with open(src / "pol-eng_links.tsv", encoding="utf8") as f:
-        for line in f:
-            a, b = map(int, line.split("\t")[:2])
-            if a in sents and b in eng and a not in en_of:
-                en_of[a] = eng[b]
+    sents, en_of = linked(src, "pol", eng)
     with open(src / "pl_50k.txt", encoding="utf8") as f:
         sc = Scorer(f, (w for s in sents.values() for w in toks(s)))
     prop = proper_nouns(sents.values(), None) | NAMES
-    old_ids = {it[5] for it in old["items"]} if old else set()
-    by, seen = [[] for _ in POL_QUOTA], set()
+    old_items = old["items"] if old else []
+    old_ids = {it[5] for it in old_items}
+    pools = [[] for _ in POL_QUOTA]
     for sid in sorted(en_of):
-        s = sents[sid].strip()
-        if s.lower() in seen or len(s) > 170 or re.search(r"\d|[\"“”„«»()\[\]'’]", s):
+        s = unicodedata.normalize("NFC", sents[sid].strip())
+        if sid in old_ids or len(s) > 170 or re.search(r"\d|[\"“”„«»()\[\]'’]", s):
             continue
-        seen.add(s.lower())
         t = toks(s)
         if not 3 <= len(t) <= 25 or any(w in POL_BAD for w in t) or sum(w in prop for w in t) > 1:
             continue
         r = sc.level(t, NAMES, prop)
-        if r is None:
-            continue
-        lv, top = r
-        # the gap: the word with the rarest lemma, not a name, at least 2 letters
-        best = None
-        for m in WORD_RE.finditer(unicodedata.normalize("NFC", s)):
-            w = m.group().lower()
-            if w in prop or len(w) < 2:
-                continue
-            rk = sc.rank(w)
-            if rk is not None and (best is None or rk > best[2]):
-                best = (m, w, rk)
-        if not best:
-            continue
-        diff = math.log(2 + top) + .12 * len(t)
-        by[lv].append((sid in old_ids, (sid * 2654435761) % 2**32, diff, lv, [s, en_of[sid], best[0].start(), best[0].group(), 0, sid]))
-    chosen = []
-    for lv, want in enumerate(POL_QUOTA):
-        pool = sorted(by[lv], key=lambda x: (not x[0], x[1]))     # met before first, then a fixed shuffle
-        chosen += pool[:want]
-        print(f"  {'A1 A2 B1 B2 C1'.split()[lv]}: {min(want, len(pool))} of {len(pool)}, {sum(x[0] for x in pool[:want])} kept from the old deck")
-    chosen.sort(key=lambda x: (x[3], x[2], x[4][5]))
-    freq = Counter(w for x in chosen for w in toks(x[4][0]))
-    words = [w for w, _ in freq.most_common() if w not in NAMES and len(w) > 1]
-    rank = {w: i for i, w in enumerate(words)}
-    for x in chosen:
-        x[4][4] = rank.get(x[4][3].lower(), len(words))
-    out = {"lang": "pol", "name": "Polish", "voice": "pl-PL", "count": len(chosen), "v": (old or {}).get("v", 2) + 1,
-           "credit": "Sentences from Tatoeba (tatoeba.org), CC-BY 2.0 FR",
-           "levels": "absolute", "lv": "".join(str(x[3]) for x in chosen),
-           "words": words, "items": [x[4] for x in chosen]}
-    if old:
-        out["old"] = [it[5] for it in old["items"]]
-    return out
+        if r is not None:
+            pools[r[0]].append((s, en_of[sid], sid, t, gap_words(s, lambda w: None if w in prop else sc.rank(w))))
+    for p in pools:
+        p.sort(key=lambda x: (x[2] * 2654435761) % 2**32)     # a fixed shuffle
+    kept = [(int(l), it) for l, it in zip(old["lv"], old_items)] if old else []
+    chosen = grow(kept, pools, POL_QUOTA, COUNT)
+    got = Counter(g for g, _ in chosen)
+    print("  " + ", ".join(f"{n}: {got[i]} (of {len(pools[i])} spare)" for i, n in enumerate("A1 A2 B1 B2 C1".split())))
+    return finish("pol", [it for _, it in chosen], old, levels="absolute", lv="".join(str(g) for g, _ in chosen))
 
 
 def main():
@@ -181,17 +186,12 @@ def main():
     data = Path(__file__).resolve().parent.parent / "data"
     for code in codes:
         f = data / f"{code}.json"
-        old = json.loads(f.read_text()) if f.exists() else None
-        if old and old.get("v") == 2:
-            old = {"items": [[None] * 5 + [i] for i in old.get("old", [])]} if old.get("old") else None
-        if code == "pol":
-            old = json.loads(f.read_text()) if f.exists() else None    # migrate from the deck as it stands
-            d = build_pol(src, eng, old)
-        else:
-            d = build(src, code, eng, old)
-        f.write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")))
+        old = json.loads(f.read_text(encoding="utf8")) if f.exists() else None
+        d = build_pol(src, eng, old) if code == "pol" else build(src, code, eng, old)
+        f.write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
         L = sorted(len(toks(it[0])) for it in d["items"])
-        print(f"{code}: {d['count']} sentences, words/sentence median {L[len(L)//2]}, "
+        print(f"{code}: {d['count']} sentences ({d['count'] - len(old['items'] if old else [])} new), "
+              f"{len({it[3].lower() for it in d['items']})} gap words, words/sentence median {L[len(L)//2]}, "
               f"10–90% {L[len(L)//10]}–{L[len(L)*9//10]}, {f.stat().st_size//1024} KB")
 
 
