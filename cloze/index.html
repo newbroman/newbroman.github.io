@@ -133,7 +133,7 @@ const DAY = 864e5, ROUND = 10;
 const STEP_GAP = [0, 1, 10, 30, 180].map(d => d * DAY);
 const LS = { get(k, d) { try { const v = localStorage.getItem("cloze." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
              set(k, v) { try { localStorage.setItem("cloze." + k, JSON.stringify(v)); } catch {} } };
-const cfg = Object.assign({ how: 1, lang: "pol", mode: "choice", listen: false, showSent: false, showEn: false, fresh: 5, hfEn: true, hfPause: "normal" }, LS.get("cfg", {}));
+const cfg = Object.assign({ how: 1, lang: "pol", mode: "choice", listen: false, showSent: false, showEn: false, fresh: 5, speed: .75, hfEn: true, hfPause: "normal" }, LS.get("cfg", {}));
 if (!LS.get("cfg", {}).how) cfg.showEn = false;   // saved before the phrase and English could both be hidden: start that way once
 const prog = LS.get("progress", {});      // { lang: { ids: 1, c: { tatoebaId: [level, due] }, k: known, f: favourites, s: speaking scores } }
 const days = LS.get("days", {});          // { "2026-10-31": points }
@@ -355,7 +355,9 @@ function summary() {
 }
 window.clozeStats = () => JSON.stringify(summary());
 
-function speak(text, rate = 0.92) {
+const SPEEDS = [.5, .6, .75, .9, 1];
+const slower = () => Math.max(.35, cfg.speed * .7);   // 🐢, and hands-free after a miss
+function speak(text, rate = cfg.speed) {
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -426,7 +428,7 @@ function next(quiet) {
   $("toggleEn").onclick = () => { cfg.showEn = !cfg.showEn; LS.set("cfg", cfg); $("en").classList.toggle("hidden", !cfg.showEn); $("toggleEn").classList.toggle("off", !cfg.showEn); };
   $("say").onclick = $("hear").onclick = () => speak(sent);
   $("peek").onclick = showSent;
-  $("slow").onclick = () => speak(sent, 0.6);
+  $("slow").onclick = () => speak(sent, slower());
   $("fav").onclick = toggleFav; $("known").onclick = toggleKnown; paintMarks();
   stopRec(); spoken = false; bestNow = null;
   if (cfg.mode === "speak") {
@@ -596,6 +598,9 @@ function openSettings() {
     <div class="chips"><button class="chip" type="button" data-sent="0">Phrase hidden, heard only</button><button class="chip" type="button" data-sent="1">Phrase shown</button></div>
     <div class="chips" style="margin-top:6px"><button class="chip" type="button" data-en="0">English hidden</button><button class="chip" type="button" data-en="1">English shown</button></div>
     <p class="dim">Anything hidden appears once you've answered, or when you tap it. Choice, Type and 🎤 at the top set how you answer.</p>
+    <h4>Playback speed</h4>
+    <div class="chips">${SPEEDS.map(n => `<button class="chip" type="button" data-speed="${n}">${n}×</button>`).join("")}</div>
+    <p class="dim">Used everywhere, hands-free too. 🐢 plays it slower still.</p>
     <h4>New phrases in each round of ${ROUND}</h4>
     <div class="chips">${[2, 5, 8, 10].map(n => `<button class="chip" type="button" data-fresh="${n}">${n}</button>`).join("")}</div>
     <p class="dim">The rest are phrases due for review. More new ones means a longer review list later.</p>
@@ -622,6 +627,7 @@ function openSettings() {
     sh.querySelectorAll("[data-up]").forEach(b => b.classList.toggle("on", (b.dataset.up === "1") === f.up));
     sh.querySelectorAll("[data-sent]").forEach(b => b.classList.toggle("on", (b.dataset.sent === "1") === cfg.showSent));
     sh.querySelectorAll("[data-en]").forEach(b => b.classList.toggle("on", (b.dataset.en === "1") === cfg.showEn));
+    sh.querySelectorAll("[data-speed]").forEach(b => b.classList.toggle("on", +b.dataset.speed === cfg.speed));
     sh.querySelectorAll("[data-fresh]").forEach(b => b.classList.toggle("on", +b.dataset.fresh === cfg.fresh));
     $("mchips").style.display = f.lvl === "all" ? "none" : "";
     $("hfen").classList.toggle("on", cfg.hfEn !== false);
@@ -632,6 +638,9 @@ function openSettings() {
   const save = () => { LS.set("cfg", cfg); dirty = true; paint(); };
   sh.querySelectorAll("[data-sent]").forEach(b => b.onclick = () => { cfg.showSent = b.dataset.sent === "1"; save(); });
   sh.querySelectorAll("[data-en]").forEach(b => b.onclick = () => { cfg.showEn = b.dataset.en === "1"; save(); });
+  sh.querySelectorAll("[data-speed]").forEach(b => b.onclick = () => {   // plays the phrase as a sample; the round carries on
+    cfg.speed = +b.dataset.speed; LS.set("cfg", cfg); paint(); if (!hf && card != null) speak(deck.items[card][0]);
+  });
   sh.querySelectorAll("[data-fresh]").forEach(b => b.onclick = () => { cfg.fresh = +b.dataset.fresh; save(); });
   sh.querySelectorAll("[data-fav]").forEach(b => b.onclick = () => { f.fav = b.dataset.fav === "1"; save(); });
   sh.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { f.lvl = b.dataset.l; save(); });
@@ -737,7 +746,7 @@ function pickVoice(lang) {
   const vs = speechSynthesis.getVoices(), L = normLang(lang);
   return vs.find(v => normLang(v.lang) === L) || vs.find(v => normLang(v.lang).startsWith(L.slice(0, 2)));
 }
-function utter(text, lang, rate = 0.92) {
+function utter(text, lang, rate = cfg.speed) {
   return new Promise(res => {
     let done = false;
     const fin = () => { if (!done) { done = true; clearTimeout(t); res(); } };
@@ -838,7 +847,7 @@ async function hfCard(h) {
       }
       pos++;   // silence isn't a wrong answer: progress stays as it was
       hfReveal(); hfSt("Didn't hear anything", "bad");
-      await hfSay(h, sent, V, 0.6);
+      await hfSay(h, sent, V, slower());
       await hfSleep(h, hfGap(900));
       return;
     }
@@ -853,7 +862,7 @@ async function hfCard(h) {
     $("speakbox").innerHTML = `<div class="tw">${marksHtml(best)}</div><div class="said">You said: ${esc(best.said || "…")}</div>`;
     await hfSay(h, right ? "Good." : "Not quite.", "en-GB", 1);
     await hfSay(h, sent, V);
-    if (!right) { await hfSleep(h, 300); await hfSay(h, sent, V, 0.6); }
+    if (!right) { await hfSleep(h, 300); await hfSay(h, sent, V, slower()); }
     await hfSleep(h, hfGap(900));
     return;
   }
