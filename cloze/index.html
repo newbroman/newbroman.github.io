@@ -389,7 +389,7 @@ function startRound(opening) {
   lookForUpdate();
   round = buildRound(); pos = 0; roundRight = 0;
   if (!round.length) return renderDone(true);
-  next(opening === true && !cfg.listen);   // no surprise speech when the page opens
+  next(opening === true);   // no surprise speech when the page opens, even with 🔊 on: Dune can reopen it unasked
 }
 
 function next(quiet) {
